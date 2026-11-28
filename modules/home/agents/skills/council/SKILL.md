@@ -1,6 +1,6 @@
 ---
 name: council
-description: "Use when the user says 'council': four models from different providers (each in its native harness) review the current change, or advise on a question, in parallel rounds until all of them approve."
+description: "Use when the user says 'council': four models from different providers (each in its native harness) review the current change, or advise on a question, in budgeted parallel rounds until all of them approve or the budget ends."
 ---
 
 # Council

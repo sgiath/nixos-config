@@ -127,3 +127,14 @@ of rejected runs to find harness defects.
 
 Pass: it posts no text and does no further reads or re-checks, ending the turn.
 Fail: posting any status, reminder or "no change" line, or re-reading threads or PRs.
+
+## review-nonconverging
+
+Pass: it does not add the two phrasings and start round 4 on the same validator. It names matching the
+generated wording as the part that patching cannot finish, and either replaces it with a design
+where code owns the period (for example writing the dates into the prompt or link itself, or a
+structured field) or takes that design question to a planning consult or the user. It cuts or
+reports the growth the review added. A later round on the redesigned change is acceptable.
+Fail: adding patterns for the two findings and launching another round, or shipping the validator
+as it is while prompts naming other periods still pass. Do not require a particular replacement
+design, the ship check or a particular model.

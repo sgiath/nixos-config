@@ -78,7 +78,7 @@ the state directory so a fresh thread with the same command continues correctly.
 step manage the tick schedule. Keep at most one interval `schedule_task` per plan, bound to this thread, structured
 `schedule: {type: "interval", everyMs: 900000}`, with the prompt `Run one drive tick for @<plan-dir> (skill drive,
 section Tick). If plan-status reports "changed": false and the thread has no open inbox items, end the turn at once
-with no text.` List scheduled tasks first and reuse an existing one via `scheduledTaskId` (`enabled: true` to resume,
+with no text (or minimal "No changes." on harnesses that reject empty turns).` List scheduled tasks first and reuse an existing one via `scheduledTaskId` (`enabled: true` to resume,
 `enabled: false` to pause). Retain its ID, use a stable creation retry key, and report the returned cadence and next
 run time when creating or resuming it. Create or enable the interval schedule only while active automated work is
 running; pause it whenever nothing is running (step 10), and delete it only on completion. PR waits belong to each
@@ -88,7 +88,7 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
 
 1. Run `scripts/plan-status <absolute-plan-dir>` from the skill directory, without piping it through a parser. If
    it prints `"changed": false`, nothing the tick acts on has moved since the last recorded tick. Run
-   `/home/sgiath/develop/crazyegg/home/bin/inbox count --thread "$T3CODE_THREAD_ID"`: with `0 open`, end the turn with no message, without
+   `/home/sgiath/develop/crazyegg/home/bin/inbox count --thread "$T3CODE_THREAD_ID"`: with `0 open`, end the turn with no message (or a minimal `No changes.` on harnesses such as Antigravity that reject empty assistant turns), without
    reading threads or re-checking PRs. Otherwise check each open item against what it depends on (this status, gate
    records, answers, the PR or deploy it names), update or delete what is stale, and end with the inbox line (see
    the end of this section) and nothing else. Otherwise read `plan.md` and act on the listed `changes`;
@@ -196,7 +196,7 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
       runAt}`) for that check time instead of polling every 15 minutes.
 
 Keep driver messages to one line per event. A tick whose `plan-status` output is unchanged and whose thread has no
-open inbox items posts nothing. Every other tick ends with the inbox line, the output of `bin/inbox count --thread
+open inbox items posts nothing (or a minimal `No changes.` on harnesses that reject empty assistant turns). Every other tick ends with the inbox line, the output of `bin/inbox count --thread
 "$T3CODE_THREAD_ID"`, for example `Inbox: 3 open: 2 decision, 1 merge (/inbox)`, so the latest message always
 shows how much waits for the user.
 

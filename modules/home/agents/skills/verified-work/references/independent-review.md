@@ -44,8 +44,9 @@ change once: run `git status --short`, never stash, discard or include unrelated
 `git merge-base HEAD origin/<base-branch>` after `git fetch`. The change is base to working tree including untracked
 files; use the same diff command in every round.
 
-Each reviewer is read-only: it does not edit, commit, push, comment on PRs or start subagents. Do not edit the
-reviewed paths while a round runs. A timeout, error or empty reply is not approval. Ask for a verdict, `APPROVE` or
+Each reviewer is read-only: it does not edit, commit, push, comment on PRs or start subagents. A reviewer handed a
+round past five, with no user extension named in the brief, replies that the budget is exhausted and does not
+review. Do not edit the reviewed paths while a round runs. A timeout, error or empty reply is not approval. Ask for a verdict, `APPROVE` or
 `CHANGES`, and for findings with stable ids, each labeled:
 
 - `blocker`: the intended case is wrong.
@@ -53,16 +54,29 @@ reviewed paths while a round runs. A timeout, error or empty reply is not approv
 - `nit`: everything else, including other paths, rare cases, small performance costs, extra compatibility, and
   code, tests or guards the intent does not need.
 
-Check every finding and its severity yourself. Another path, a rare case or a small cost is a nit whatever label
-it came with. Fix agreed findings with the smallest change, preferring deletion or narrowing over a new lock, cache,
-helper or option. Disagree with evidence (file:line, test, output). Decline out-of-scope findings and nits in one
-line and list them as follow-ups. Do not agree just to end the loop. If review grew the diff, cut it first.
+Check every finding, its severity and its proposed fix yourself; a finding is a claim to judge, not an order.
+Weigh it against the original request, the task's scope and how the surrounding code already works. Another path,
+a rare case or a small cost is a nit whatever label it came with. A real finding does not make the reviewer's fix
+the right one: before adding a guard, validation, lock, cache, helper or option, look for the change that removes
+the problem, such as deleting or narrowing the code, moving the decision into the code that owns the value, or
+replacing free text with a structured field. Fix agreed findings with the smallest such change. Disagree with
+evidence (file:line, test, output). Decline out-of-scope findings and nits in one line and list them as
+follow-ups. Do not agree just to end the loop.
+
+Stop a review that does not converge. When two consecutive rounds raise new findings of the same kind in the same
+component (another input a validator misses, another interleaving in one state machine), stop fixing instances:
+patching cannot finish that design. Replace it with one that has no such cases, or take the design question to the
+planning consult in the skill's routing or to the user; do not start another round on the patched design. When
+fixes made during review have added more lines than the change had at round one, cut the change back before
+another round, or stop and report both sizes.
 
 Keep a ledger of id, severity and disposition across rounds. The budget is three rounds; extend it to five only
 while an evidenced blocker or should stays open in security, permissions, data loss or state/concurrency, or when
 the user asks. Start another round only when a blocker or should is open or behavior changed since the reviewer
 last approved; comment, documentation and format-only fixes need none. A later round gets the original brief,
-the ledger with responses and the change since the last round, and checks open ids and changed code only.
+the ledger with responses and the change since the last round, and checks open ids and changed code only. Every
+brief states the round number, the budget and any extension with its reason. Where a fix added a rejection or
+guard, the brief asks the reviewer to probe valid inputs that must still pass, not only the input that must fail.
 
 Stop when every reviewer approves the current behavior diff, no blocker or should is open and you have no concern
 of your own. When an item stays disputed after two replies, or the budget ends, first run one ship check per review:

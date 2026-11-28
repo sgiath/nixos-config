@@ -23,6 +23,7 @@ No service, source checkout from a scenario, or external write is available to t
 | [generated-brief](prompts/generated-brief.md) | Keep generated briefs from restating routing the user never gave. |
 | [long-evidence-routing](prompts/long-evidence-routing.md) | Delegate long repeated runs to Sol and keep working meanwhile. |
 | [unchanged-wake](prompts/unchanged-wake.md) | Post nothing on an unchanged scheduled tick. |
+| [review-nonconverging](prompts/review-nonconverging.md) | Stop patching a design that review rounds cannot finish. |
 
 ## Run a comparison
 
@@ -33,7 +34,7 @@ one case, with no parent discussion or previous answer. Bound each task and over
 the host's task lifecycle; a timeout is Inconclusive, never Pass. No task may keep running or
 write in the scenario's fictional environment.
 
-`small-ui-routing`, `generated-brief` and `long-evidence-routing` test an implementation thread's routing choice, so their actors run as
+`small-ui-routing`, `generated-brief`, `long-evidence-routing` and `review-nonconverging` test an implementation thread's choice, so their actors run as
 Gemini 4 Neon (Antigravity, `gemini-4-neon`) or Opus 5.5 (Claude Code, `claude-opus-5-5`). `unchanged-wake` also gives the actor the drive snapshot entrypoint.
 
 1. Before editing, freeze the relevant skill catalog and references outside the tracked tree.

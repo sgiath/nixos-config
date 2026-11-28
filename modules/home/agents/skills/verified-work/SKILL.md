@@ -167,8 +167,10 @@ the usefulness of the outcome, the design and concrete assumptions before code c
 requirements and raw evidence so it can form its own assessment before reading the implementer's justification.
 This supplies the review contract when a review is needed; it does not require a reviewer for every task.
 
-Collect findings, send valid in-scope failures back to the implementation owner, and rerun affected gates without
-user relay. Ask about scope/product decisions and unachievable gates using the rule above. Reuse completed checks
+Collect findings and judge each one and its proposed fix against the request, scope and codebase; then send valid
+in-scope failures back to the implementation owner, and rerun affected gates without user relay. Review rounds are
+budgeted and must converge: read [review rounds](references/independent-review.md#run-review-rounds) before
+starting a second round. Ask about scope/product decisions and unachievable gates using the rule above. Reuse completed checks
 when their code, inputs, environment and claim remain applicable; a changed revision invalidates affected evidence.
 
 ## Complete the requested outcome
