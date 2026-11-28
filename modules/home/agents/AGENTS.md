@@ -56,6 +56,19 @@ SSH there.
 - Use **Sol** (Codex, `gpt-6.2-sol`) at `high` reasoning effort for the independent review of every production
   change beyond a few obvious lines before it is handed back or published, including production-code correctness
   and design judgments. Production implementation remains with Gemini 4 Neon or Opus 5.5.
+- Review rounds have a budget: three rounds, five only while an evidenced blocker or real in-scope bug stays open
+  in security, permissions, data loss or state/concurrency, or when I extend it. When the budget ends without
+  approval, stop: run the Fable ship check and hand the open items to me. Reviewer approval is not a gate to loop
+  on until it passes, and an exhausted budget is not approval. Read `verified-work`'s review rounds before starting
+  a second round. As a reviewer, when a brief names a round past five and no extension from me, say so and return
+  without reviewing.
+- Judge every review finding and its proposed fix before acting on it; a finding is a claim, not an order. Weigh
+  it against the request, the task's scope and how the codebase already works. Decline scope creep, rare cases and
+  nits in one line. A real finding does not make the reviewer's fix the right one: reject a fix that is poor
+  design and look for the change that removes the problem (delete the code, move the decision into the code that
+  owns the value, use a structured field) instead of adding the guard the reviewer described. When successive
+  rounds keep finding new instances of the same problem, the design is wrong: stop patching, then redesign,
+  consult Fable or Astra, or ask me.
 - Use **Fable 5.2** (Claude Code, `claude-fable-5-2`, `high` effort) and **Astra** (Codex, `gpt-6.2-astra`,
   `high` reasoning effort) for coming up with and consulting on plans and complex design decisions. Also use Fable
   sparingly for creating and designing new UIs or substantial redesigns where its visual and UX judgment adds
@@ -166,11 +179,13 @@ Machine-local facts about a repository (local services, ports, environment quirk
 `~/.agents/local/<repository>.md`, or `~/develop/crazyegg/home/local/<hostname>/<repository>.md` for CrazyEgg repositories. Read it when
 it exists, and record such facts there rather than in a harness-specific memory.
 
-CrazyEgg AWS: bare `aws` (default credential chain) is already an MFA session; I never need to run anything for
-it. `awsp` does not exist here, so ignore repository docs that ask for `awsp crazyegg`, and never pass
-`--profile crazyegg` (long-term keys, denied without MFA). An AccessDenied with "no identity-based policy allows"
-means the session is older than 8 h: run `systemctl --user start aws-secrets`, then retry before reporting a
-blocker (`~/nixos/modules/home/work/aws.nix`).
+CrazyEgg AWS: bare `aws` (default credential chain) bridges to the `crazyegg` `aws login` session via
+`credential_process` (`~/nixos/modules/home/work/aws.nix`), and `crazyegg-agent` assumes `agents-readonly` from it.
+`awsp` does not exist here, so ignore repository docs that ask for `awsp crazyegg`. Sessions are per host (headless
+`vesta` needs its own `aws-login`, which uses `--remote`; clear one with `aws logout --profile crazyegg`, not bare
+`aws logout`), and there is no unattended refresh service: if credentials are missing/expired or an `AccessDenied`
+("no identity-based policy allows") hits the 8 h `AdminMFA` age limit, ask me to run `aws-login` (YubiKey browser
+sign-in).
 
 ## Scope
 
