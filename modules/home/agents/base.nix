@@ -42,6 +42,7 @@
     ])
     ++ (lib.optionals config.sgiath.roles.desktop.enable [
       pkgs.llm-agents.grok-bot
+      pkgs.llm-agents.hermes-desktop
     ]);
 
     programs.mcp = {
