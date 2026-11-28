@@ -4,6 +4,7 @@
 
     audiobookshelf.enable = true;
     matrix.enable = true;
+    cinny.enable = true;
     pi-hole.enable = true;
     searx.enable = true;
     transmission.enable = true;
