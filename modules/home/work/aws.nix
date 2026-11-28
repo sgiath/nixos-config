@@ -5,84 +5,252 @@
   ...
 }:
 let
-  pass = pkgs.pass-wayland.withExtensions (exts: [ exts.pass-otp ]);
   awscli = pkgs.awscli2;
-  mfaCredFile = "/home/sgiath/.aws-cred";
-  awsSecrets = pkgs.writeShellScriptBin "aws-secrets" ''
-    set -euo pipefail
-    umask 077
+  awsDir = "${config.home.homeDirectory}/.aws";
+  awsConfigFile = "${awsDir}/config";
+  legacyCredFile = "${config.home.homeDirectory}/.aws-cred";
+  loginSessionArn = "arn:aws:iam::173509387151:user/filip";
+  readonlyRoleArn = "arn:aws:iam::173509387151:role/agents-readonly";
 
-    mfa="arn:aws:iam::173509387151:mfa/filip"
-    credential_file=${lib.escapeShellArg mfaCredFile}
-    temporary_file="$(${pkgs.coreutils}/bin/mktemp "$credential_file.XXXXXX")"
-    trap '${pkgs.coreutils}/bin/rm -f "$temporary_file"' EXIT
+  # AWS CLI's `aws login` unconditionally rewrites `~/.aws/config` even when
+  # `login_session` already matches, so the config file must be writable rather
+  # than a read-only Home Manager store symlink. `[default]` bridges through
+  # `credential_process` so tools that do not natively read `login_session`
+  # (such as Terraform's S3 backend and older SDKs) keep working transparently.
+  awsConfig = pkgs.writeText "aws-config" ''
+    [default]
+    region = us-east-1
+    output = json
+    credential_process = ${lib.getExe awscli} configure export-credentials --profile crazyegg --format process
 
-    token="$(${lib.getExe pass} otp 2fa/amazon/code)"
-    ${lib.getExe awscli} sts get-session-token \
-      --profile crazyegg \
-      --serial-number "$mfa" \
-      --token-code "$token" \
-      --duration-seconds 43200 \
-      | ${lib.getExe pkgs.jq} -e '.Credentials | select(type == "object") | . + {"Version": 1}' \
-      > "$temporary_file"
+    [profile crazyegg]
+    region = us-east-1
+    output = json
+    login_session = ${loginSessionArn}
 
-    ${pkgs.coreutils}/bin/mv "$temporary_file" "$credential_file"
-    trap - EXIT
-    echo "AWS credentials updated"
+    [profile crazyegg-agent]
+    region = us-east-1
+    output = json
+    role_arn = ${readonlyRoleArn}
+    source_profile = crazyegg
   '';
-  refreshMinute = config.sgiath.work.crazyegg.awsRefreshMinute;
-in
-{
-  # Every host with CrazyEgg work enabled refreshes from the same OTP secret, and AWS
-  # accepts each code only once, so hosts refreshing in the same 30 s window keep
-  # failing each other. AdminMFA only allows sessions under 8 h of MFA age (the
-  # session itself lasts 12 h), so a host that keeps losing gets AccessDenied while
-  # `aws sts get-caller-identity` still works.
-  options.sgiath.work.crazyegg.awsRefreshMinute = lib.mkOption {
-    type = lib.types.ints.between 0 59;
-    default = 0;
-    description = "Minute of each hour the AWS session refresh runs; must differ between hosts.";
+
+  # Updates only the managed profile sections in `~/.aws/config` using the same
+  # section-header and profile-name rules as botocore's configloader, so extra
+  # profiles and comments survive rebuilds while managed store paths stay fresh
+  # and alternate spellings (e.g. `[profile default]`) cannot shadow them.
+  updateAwsConfig = pkgs.writers.writePython3 "update-aws-config" { } ''
+    import configparser
+    import os
+    import shlex
+    import sys
+    import tempfile
+
+    SECTCRE = configparser.RawConfigParser.SECTCRE
+
+
+    def profile_key(header: str):
+        if header == "default":
+            return "default"
+        if header.startswith("profile"):
+            try:
+                parts = shlex.split(header)
+            except ValueError:
+                return None
+            if len(parts) == 2 and parts[0] == "profile":
+                return parts[1]
+        return None
+
+
+    def split_sections(text: str):
+        preamble = []
+        sections = []
+        current_key = None
+        current_lines = []
+        for line in text.splitlines(keepends=True):
+            stripped = line.strip()
+            is_comment = stripped.startswith(("#", ";"))
+            is_indented = bool(line) and line[0].isspace()
+            match = (
+                SECTCRE.match(stripped)
+                if not is_comment and (current_key is None or not is_indented)
+                else None
+            )
+            if match:
+                if current_key is not None:
+                    sections.append((current_key, "".join(current_lines)))
+                header = match.group("header")
+                pkey = profile_key(header)
+                current_key = (
+                    ("profile", pkey) if pkey is not None else ("raw", header)
+                )
+                current_lines = [line]
+            elif current_key is None:
+                preamble.append(line)
+            else:
+                current_lines.append(line)
+        if current_key is not None:
+            sections.append((current_key, "".join(current_lines)))
+        return "".join(preamble), sections
+
+
+    def main():
+        src_path, dst_path = sys.argv[1], sys.argv[2]
+        with open(src_path, encoding="utf-8") as f:
+            _, managed_list = split_sections(f.read())
+        managed = {k: v.strip() + "\n" for k, v in managed_list}
+
+        preamble = ""
+        existing = []
+        if os.path.exists(dst_path) and not os.path.islink(dst_path):
+            with open(dst_path, encoding="utf-8") as f:
+                preamble, existing = split_sections(f.read())
+
+        seen = set()
+        out_blocks = []
+        for key, block in existing:
+            if key in managed:
+                if key not in seen:
+                    out_blocks.append(managed[key])
+                    seen.add(key)
+            else:
+                out_blocks.append(block.strip() + "\n")
+
+        for key, _ in managed_list:
+            if key not in seen:
+                out_blocks.append(managed[key])
+                seen.add(key)
+
+        result = ""
+        if preamble.strip():
+            result = preamble.rstrip() + "\n\n"
+        result += "\n".join(out_blocks)
+
+        dst_dir = os.path.dirname(dst_path)
+        os.makedirs(dst_dir, mode=0o700, exist_ok=True)
+        fd, tmp_path = tempfile.mkstemp(prefix=".config.", dir=dst_dir)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(result)
+            os.chmod(tmp_path, 0o600)
+            os.replace(tmp_path, dst_path)
+        except Exception:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+            raise
+
+
+    if __name__ == "__main__":
+        main()
+  '';
+
+  crazyeggBrowser = pkgs.writeShellApplication {
+    name = "crazyegg-aws-browser";
+    runtimeInputs = [ pkgs.jq ];
+    text = ''
+      local_state="$HOME/.config/google-chrome/Local State"
+      profile="Default"
+      if [[ -r "$local_state" ]]; then
+        resolved="$(jq -r '
+          .profile.info_cache // {}
+          | to_entries
+          | (map(select(.value.name == "CrazyEgg" or ((.value.user_name // "") | endswith("@crazyegg.com")))) | .[0].key)
+            // empty
+        ' "$local_state" 2>/dev/null || true)"
+        if [[ -n "$resolved" ]]; then
+          profile="$resolved"
+        fi
+      fi
+      # Detach so Python's webbrowser.GenericBrowser.open() returns immediately
+      # and `aws login` can enter its localhost callback handler even if Chrome
+      # was not already running.
+      ${lib.getExe pkgs.google-chrome} --profile-directory="$profile" "$@" </dev/null >/dev/null 2>&1 &
+    '';
   };
 
+  awsLogin = pkgs.writeShellApplication {
+    name = "aws-login";
+    runtimeInputs = [
+      awscli
+      pkgs.jq
+    ];
+    text = ''
+      remote=${if config.sgiath.roles.desktop.enable then "false" else "true"}
+      while [[ $# -gt 0 ]]; do
+        case "$1" in
+          --remote)
+            remote=true
+            shift
+            ;;
+          -h|--help)
+            printf 'Usage: aws-login [--remote]\n'
+            exit 0
+            ;;
+          *)
+            printf 'Usage: aws-login [--remote]\n' >&2
+            printf "For other profiles or flags, run 'aws login' directly.\n" >&2
+            exit 2
+            ;;
+        esac
+      done
+
+      extra_args=(--profile crazyegg)
+      if [[ "$remote" == true ]]; then
+        extra_args+=(--remote)
+      ${lib.optionalString config.sgiath.roles.desktop.enable ''
+        elif [[ -n "''${WAYLAND_DISPLAY:-}" || -n "''${DISPLAY:-}" ]]; then
+          export BROWSER=${lib.getExe crazyeggBrowser}
+        else
+          extra_args+=(--remote)
+      ''}fi
+
+      aws login "''${extra_args[@]}"
+
+      clean_aws=(
+        env
+        -u AWS_PROFILE
+        -u AWS_DEFAULT_PROFILE
+        -u AWS_ACCESS_KEY_ID
+        -u AWS_SECRET_ACCESS_KEY
+        -u AWS_SESSION_TOKEN
+        -u AWS_CREDENTIAL_EXPIRATION
+        aws --profile default --output json
+      )
+      identity="$("''${clean_aws[@]}" sts get-caller-identity)"
+      printf '%s\n' "$identity"
+      actual_arn="$(printf '%s\n' "$identity" | jq -r '.Arn // empty')"
+      if [[ "$actual_arn" != ${lib.escapeShellArg loginSessionArn} ]]; then
+        printf 'Error: expected %s via [default], got %s\n' \
+          ${lib.escapeShellArg loginSessionArn} "''${actual_arn:-<none>}" >&2
+        exit 1
+      fi
+      if ! "''${clean_aws[@]}" iam get-account-summary >/dev/null; then
+        printf '%s\n' \
+          "Error: signed in as $actual_arn, but AdminMFA denied iam:GetAccountSummary." \
+          "Your browser may have reused an AWS Console session older than 8 hours; sign out in Chrome and run aws-login again." >&2
+        exit 1
+      fi
+    '';
+  };
+in
+{
   config = lib.mkIf config.sgiath.work.crazyegg.enable {
     programs.awscli = {
       enable = true;
-      settings."default" = {
-        region = "us-east-1";
-        output = "json";
-      };
-      credentials = {
-        "default"."credential_process" = "cat ${mfaCredFile}";
-        "crazyegg"."credential_process" = "${lib.getExe pass} show aws/crazyegg";
-      };
       package = awscli;
     };
 
-    systemd.user = {
-      services.aws-secrets = {
-        Unit.Description = "Refresh AWS session credentials";
-        Service = {
-          Type = "oneshot";
-          Environment = [ "PASSWORD_STORE_DIR=${config.xdg.dataHome}/password-store" ];
-          ExecStart = lib.getExe awsSecrets;
-        };
-      };
-
-      timers.aws-secrets = {
-        Unit.Description = "Refresh AWS session credentials hourly";
-        Timer = {
-          OnBootSec = "1min";
-          OnCalendar = "*:${toString refreshMinute}:00";
-          Persistent = true;
-          Unit = "aws-secrets.service";
-        };
-        Install.WantedBy = [ "timers.target" ];
-      };
-    };
+    # Write `~/.aws/config` as a real 0600 file rather than a Nix store symlink
+    # so `aws login` can update it in place, while keeping managed sections fresh
+    # on every switch and preserving any extra profiles.
+    home.activation.awsConfig = config.lib.dag.entryAfter [ "writeBoundary" ] ''
+      run ${updateAwsConfig} ${awsConfig} ${lib.escapeShellArg awsConfigFile}
+      run ${pkgs.coreutils}/bin/rm -f ${lib.escapeShellArg legacyCredFile}
+    '';
 
     home = {
       packages = with pkgs; [
-        awsSecrets
+        awsLogin
         jq
       ];
 

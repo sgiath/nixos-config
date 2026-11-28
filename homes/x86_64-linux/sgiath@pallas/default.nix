@@ -6,11 +6,7 @@
   };
 
   sgiath.work = {
-    crazyegg = {
-      enable = true;
-      # Ceres refreshes at :00 and Vesta at :30; each MFA code works once.
-      awsRefreshMinute = 15;
-    };
+    crazyegg.enable = true;
     remote.enable = true;
   };
 
