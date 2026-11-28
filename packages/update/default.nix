@@ -319,7 +319,7 @@ writeShellScriptBin "update" ''
       step_fail
     fi
     if [[ -n "''${deploy[vesta]:-}" ]]; then
-      nix-store --add-fixed sha256 "$HOME/nix-root/FoundryVTT-Linux-14.367.zip" || step_fail
+      nix-store --add-fixed sha256 "$HOME/nix-root/FoundryVTT-Linux-14.370.zip" || step_fail
     fi
   fi
 
