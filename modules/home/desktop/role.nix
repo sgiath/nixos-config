@@ -15,6 +15,7 @@ in
       kdePackages.okular
       libwacom
       appimage-run
+      yubikey-manager
     ];
 
     # Launch once per graphical session, never during Home Manager activation.
@@ -83,6 +84,8 @@ in
       # utils
       hex.enable = true;
       pandoc.enable = true;
+      # Share the YubiKey CCID interface with pcscd (enabled by the desktop NixOS role).
+      gpg.scdaemonSettings.disable-ccid = true;
       obs-studio = {
         enable = true;
         plugins = with pkgs.obs-studio-plugins; [

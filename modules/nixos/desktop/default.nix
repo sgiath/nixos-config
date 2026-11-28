@@ -12,6 +12,7 @@
 
   config = lib.mkIf config.sgiath.roles.desktop.enable {
     home-manager.users.sgiath.sgiath.roles.desktop.enable = true;
+    services.pcscd.enable = true;
     # Proton Mail Bridge self-signed CA for 127.0.0.1. aerc uses the
     # system bundle; `trust anchor` does not persist on NixOS.
     security.pki.certificateFiles = [ ./protonmail-bridge.crt ];
