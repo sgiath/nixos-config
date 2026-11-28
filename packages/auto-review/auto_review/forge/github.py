@@ -2,14 +2,16 @@
 
 import json
 import logging
+import re
 import tempfile
 from urllib.parse import quote
 
 from ..models import Change, Comment, FileDiff, Note, Posted, Thread
 from ..proc import CommandError, concat_pages, run
-from .base import ForgeError
+from .base import ApprovalStale, ForgeError
 
 log = logging.getLogger("auto-review")
+HTTP_422 = re.compile(r"\(HTTP 422\)|\bHTTP 422\b")
 
 THREADS_QUERY = (
     "query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name)"
@@ -138,13 +140,28 @@ class GitHub:
         # Write the review here once GitHub accepts REQUEST_CHANGES without a body.
         return "GitHub requests changes only with a review body, which would be a general comment"
 
-    def approve(self, path: str, change: Change) -> None:
+    def approve(self, path: str, change: Change, *, on_unpinned=None) -> str | None:
         me = self.whoami().lower()
         for review in self._get_all(f"repos/{path}/pulls/{change.number}/reviews?per_page=100"):
             mine = (review.get("user") or {}).get("login", "").lower() == me
             if mine and review["state"] == "APPROVED" and review.get("commit_id") == change.head_sha:
-                return
-        self._post(f"repos/{path}/pulls/{change.number}/reviews", {"commit_id": change.head_sha, "event": "APPROVE"})
+                return None
+        try:
+            self._post(f"repos/{path}/pulls/{change.number}/reviews", {"commit_id": change.head_sha, "event": "APPROVE"})
+        except ForgeError as error:
+            if not HTTP_422.search(str(error)):
+                raise
+            try:
+                current = self.change(path, change.number, me)
+            except ForgeError:
+                raise error from None
+            if reason := _github_moved(change, current):
+                raise ApprovalStale(reason) from error
+            raise
+        return None
+
+    def reconcile_unpinned_approval(self, pending: dict, *, on_revoke=None) -> tuple[str, str]:
+        return "absent", ""
 
     def reply(self, path: str, number: int, thread_id: str, body: str) -> Posted:
         """`thread_id` is the review thread's node id; GitHub replies go to the thread's first comment."""
@@ -229,3 +246,15 @@ def _json_objects(out: str) -> list[dict]:
         value, index = decoder.raw_decode(out, index)
         objects.append(value)
     return objects
+
+
+def _github_moved(expected: Change, actual: Change) -> str | None:
+    if actual.state not in ("opened", "open"):
+        return f"the change is {actual.state}"
+    if actual.head_sha != expected.head_sha:
+        return f"head moved to {actual.head_sha[:8]}"
+    if actual.base_sha != expected.base_sha:
+        return f"base moved to {actual.base_sha[:8]}"
+    if actual.target != expected.target:
+        return f"retargeted to {actual.target}"
+    return None

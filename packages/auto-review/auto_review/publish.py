@@ -2,7 +2,7 @@
 
 from . import bundle
 from .diffs import DiffIndex
-from .forge.base import ForgeError
+from .forge.base import ApprovalRetry, ApprovalRevokeFailed, ApprovalStale, ForgeError
 from .models import Comment, Finding
 from .note import DEFAULT_TEMPLATE, comment_body, marker, own_markers, review_key
 from .rules import eligibility, moved
@@ -18,11 +18,14 @@ class Publisher:
     def __init__(self, engine):
         self.engine = engine
         self._post_failures: dict[tuple[int, int], int] = {}  # (review id, attempt) -> consecutive failures
+        self._approve_failures: dict[tuple[int, int], int] = {}  # (review id, attempt) -> retryable approval failures
 
     def publish(self, row: dict, settings: dict) -> None:
         """`deciding`/`posting` -> `done`, or stays put while paused, in quiet hours, waiting for the change to be
         ready again, or after a failed write (the next tick resumes and recognises what was already posted)."""
         engine, store = self.engine, self.engine.store
+        if store.has_pending_approval(row["repo"], row["number"]):
+            return
         settings = engine.settings()
         if settings["paused"] or engine.quiet(engine.now())[0]:
             return
@@ -102,11 +105,31 @@ class Publisher:
             if self._changed(settings, row["repo"]):
                 return
             try:
-                forge.approve(row["path"], change)
-            except ForgeError as error:
+                note = forge.approve(row["path"], change, on_unpinned=engine.unpinned_hook(row))
+            except ApprovalStale as error:
+                store.clear_pending_approval(row["repo"], row["number"])
+                return self._done(row, outcome, f"not approved: {error}")
+            except ApprovalRetry as error:
+                store.clear_pending_approval(row["repo"], row["number"])
+                self._approve_retry(row, error)
+                return
+            except ApprovalRevokeFailed as error:
+                if error.permanent:
+                    store.clear_pending_approval(row["repo"], row["number"])
+                else:
+                    engine._revoke_notified.add((row["repo"], row["number"]))
+                self._approve_failures.pop((row["id"], row["attempt"]), None)
                 return engine.fail(row, f"approval failed: {error}")
-            store.update(row["id"], approved=True)
-            engine.record("info", f"approved at @{row['head_sha'][:8]}", review_id=row["id"])
+            except ForgeError as error:
+                if store.has_pending_approval(row["repo"], row["number"]):
+                    self._approve_retry(row, error)
+                    return
+                self._approve_failures.pop((row["id"], row["attempt"]), None)
+                return engine.fail(row, f"approval failed: {error}")
+            self._approve_failures.pop((row["id"], row["attempt"]), None)
+            store.mark_approved(row["id"], row["attempt"], row["repo"], row["number"])
+            suffix = f" ({note})" if note else ""
+            engine.record("info", f"approved at @{row['head_sha'][:8]}{suffix}", review_id=row["id"])
         needs_defer = (
             (outcome == "findings" and not posted and not engine.threads.watching(row)
              and any(p.state == "already_open" for p in decision.placed))
@@ -265,9 +288,27 @@ class Publisher:
             return True
         return current["repos"][repo_id]["approval"] != settings["repos"][repo_id]["approval"]
 
+    def _approve_retry(self, row: dict, error: ForgeError) -> None:
+        engine, store = self.engine, self.engine.store
+        attempt = (row["id"], row["attempt"])
+        failures = self._approve_failures.get(attempt, 0) + 1
+        self._approve_failures[attempt] = failures
+        if failures >= POST_ATTEMPTS:
+            self._approve_failures.pop(attempt, None)
+            engine.fail(row, f"approval failed {failures} times: {error}")
+        else:
+            store.update(row["id"], error=f"approval interrupted, will retry: {error}")
+            engine.record("warn", f"approval interrupted, will retry: {error}", review_id=row["id"])
+
     def _done(self, row: dict, outcome: str, note: str) -> None:
         engine = self.engine
-        engine.finish(row, "done", outcome=outcome)
+        attempt = (row["id"], row["attempt"])
+        self._post_failures.pop(attempt, None)
+        self._approve_failures.pop(attempt, None)
+        fields = {"outcome": outcome}
+        if (row["error"] or "").startswith(("posting", "approval")):
+            fields["error"] = None
+        engine.finish(row, "done", **fields)
         engine.record("info", f"done: {outcome}; {note}", review_id=row["id"])
         if outcome == "needs_attention":
             engine.notify(f"Review needs you: {bundle.ref(row['forge'], row['path'], row['number'])}", note)

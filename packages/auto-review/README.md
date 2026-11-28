@@ -45,7 +45,20 @@ It replaces the Spain G2N sprint poller in `~/.agents/local/spain-review/`, whic
 7. **Approve.** Only under the repo's `approval: when_clean` policy, and only when the verdict is complete, no
    unresolved finding reaches the threshold (`posted`, `already_open` or `unanchored`; `settled` and
    `already_resolved` findings do not block approval), every changed file was read and no prompt injection was found.
-   The approval is pinned to the reviewed head SHA.
+   The approval is pinned to the reviewed head SHA. When GitLab rejects `--sha` with `409` because an older MR diff
+   version shared the same head SHA with a different diff (common on stacked MRs after the target branch moves), the
+   service verifies the persisted MR diff (`head_sha`, `base_sha`, target branch, not preparing) and the live git
+   refs (`source_branch == head_sha` and `merge_base(target_branch, head_sha) == base_sha`), records a pending
+   verification row in SQLite, approves without `--sha` through the REST API, and immediately runs the same live
+   verification again (also requiring the MR to stay open and `diff_refs.start_sha` to stay unchanged across the POST),
+   revoking via `POST /unapprove` if anything moved or merged in flight (or holding reconciliation pending while the MR
+   is merge-locked). If the request times out or the worker restarts mid-flight, the next poll reconciles the pending
+   row (verifying, requiring an empty approval read to start after a 120 s settle window before clearing, or revoking —
+   failing closed if live verification errors and locking revocation once decided) before advancing reviews or deferred
+   approvals, even while paused. If the MR moved or merged before or during approval, the review finishes unapproved
+   instead of failing; if the MR was preparing, merge-locked, or `start_sha` drifted in flight, approval is retried on
+   the next poll; if revoking a drifted approval fails (including if the MR already merged), you are notified and
+   revocation is retried until confirmed while the MR can still be unapproved.
 8. **Settle.** With `auto_settle` on, the T3 thread is settled once its comments are posted, or when the review ends
    with nothing to post. A failed review keeps its thread unsettled.
 

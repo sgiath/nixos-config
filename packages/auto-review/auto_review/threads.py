@@ -18,7 +18,7 @@ from datetime import UTC
 from pathlib import Path
 
 from . import bundle
-from .forge.base import ForgeError
+from .forge.base import ApprovalRetry, ApprovalRevokeFailed, ApprovalStale, ForgeError
 from .models import Note, Selection, Thread, Verdict
 from .note import REPLY_END, own_markers, reply_body, reply_marker
 from .rules import OPEN, eligibility, moved
@@ -58,6 +58,8 @@ class Threads:
 
     def _scan(self, settings: dict, repo_id: str, number: int) -> None:
         engine, store = self.engine, self.engine.store
+        if store.has_pending_approval(repo_id, number):
+            return
         repo = repo_view(settings, repo_id)
         forge, me = engine.forges[repo["forge"]], engine.me(repo["forge"])
         change = forge.change(repo["path"], number, me)
@@ -269,6 +271,8 @@ class Threads:
         write, the MR is rechecked every poll."""
         engine, store = self.engine, self.engine.store
         store.defer(repo_id, number)  # until a decision below; a failed read or write is retried on the next poll
+        if store.has_pending_approval(repo_id, number):
+            return
         settings = engine.settings()
         repo = settings["repos"].get(repo_id)
         if settings["dry_run"] or settings["paused"] or engine.quiet(engine.now())[0] or (repo and not repo["enabled"]):
@@ -313,10 +317,30 @@ class Threads:
             return
         if not self._can_write(settings, repo_id):
             return
-        forge.approve(row["path"], change)
-        store.update(row["id"], approved=True)
+        try:
+            note = forge.approve(row["path"], change, on_unpinned=engine.unpinned_hook(row))
+        except ApprovalStale as error:
+            store.clear_pending_approval(repo_id, number)
+            self._undefer(repo_id, number)
+            engine.record("info", f"not approved: {error}", review_id=row["id"])
+            return
+        except ApprovalRetry as error:
+            store.clear_pending_approval(repo_id, number)
+            self._wait_note(repo_id, number, row["id"], f"not approving yet: {error}")
+            return
+        except ApprovalRevokeFailed as error:
+            self._undefer(repo_id, number)
+            if error.permanent:
+                store.clear_pending_approval(repo_id, number)
+            else:
+                engine._revoke_notified.add((repo_id, number))
+            engine.record("error", f"approval revoke failed: {error}", review_id=row["id"])
+            engine.notify(f"Approval revoke failed: {bundle.ref(row['forge'], row['path'], row['number'])}", str(error))
+            return
+        store.mark_approved(row["id"], row["attempt"], repo_id, number)
         self._undefer(repo_id, number)
-        engine.record("info", f"approved at @{row['head_sha'][:8]}: every comment is settled",
+        suffix = f" ({note})" if note else ""
+        engine.record("info", f"approved at @{row['head_sha'][:8]}: every comment is settled{suffix}",
                       review_id=row["id"])
 
     def _undefer(self, repo_id: str, number: int) -> None:

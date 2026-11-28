@@ -5,7 +5,7 @@ Adopted from the independent review's contract checks; forge, T3 and fetch are t
 
 from dataclasses import replace
 
-from auto_review.forge.base import ForgeError
+from auto_review.forge.base import ApprovalRetry, ApprovalRevokeFailed, ApprovalStale, ForgeError
 from auto_review.models import Note, Posted, Thread
 from auto_review.engine import Engine
 from auto_review.note import REPLY_MARK
@@ -293,7 +293,7 @@ class ThreadSafetyTest(ThreadCase):
         self.deferred()
         working = self.forge.approve
 
-        def approve(*args):
+        def approve(*args, **kwargs):
             raise ForgeError("temporary outage")
 
         self.forge.approve = approve
@@ -301,6 +301,87 @@ class ThreadSafetyTest(ThreadCase):
         self.forge.approve = working
         self.engine.tick()
         self.assertEqual(len(self.forge.approvals), 1)
+
+    def test_deferred_approval_undefers_on_stale_approval(self):
+        self.deferred()
+        calls = [0]
+
+        def approve(*args, **kwargs):
+            calls[0] += 1
+            raise ApprovalStale("head moved to cccccccc")
+
+        self.forge.approve = approve
+        self.engine.tick()
+        self.assertEqual(self.store.deferred(), [])
+        self.assertEqual(self.notify.calls, [])
+        self.engine.tick()
+        self.assertEqual(calls[0], 1)
+
+    def test_deferred_approval_retries_on_approval_retry(self):
+        self.deferred()
+        working = self.forge.approve
+        failed = [False]
+
+        def approve(*args, **kwargs):
+            if not failed[0]:
+                failed[0] = True
+                raise ApprovalRetry("target tip moved")
+            return working(*args, **kwargs)
+
+        self.forge.approve = approve
+        self.engine.tick()
+        self.assertEqual(self.store.deferred(), [(REPO, 7)])
+        self.engine.tick()
+        self.assertEqual(len(self.forge.approvals), 1)
+        self.assertEqual(self.store.deferred(), [])
+
+    def test_deferred_approval_notifies_and_undefers_on_revoke_failure(self):
+        self.deferred()
+
+        def approve(*args, **kwargs):
+            raise ApprovalRevokeFailed("MR moved and revoking failed: 500")
+
+        self.forge.approve = approve
+        self.engine.tick()
+        self.assertEqual(self.store.deferred(), [])
+        self.assertEqual(len(self.notify.calls), 1)
+        self.assertIn("revoking failed", self.notify.calls[0][1])
+
+    def test_accept_thread_does_not_fail_when_approval_needs_retry(self):
+        self.config["repos"][REPO]["approval"] = "when_clean"
+        self.posted()
+        self.set_status("disputed")
+        working = self.forge.approve
+        self.forge.approve = lambda *args, **kwargs: (_ for _ in ()).throw(ApprovalRetry("target tip moved"))
+        self.engine.accept_thread(self.key(), None)
+        self.assertEqual(self.tracked()["status"], "accepted")
+        self.assertEqual(self.store.deferred(), [(REPO, 7)])
+        self.forge.approve = working
+        self.engine.tick()
+        self.assertEqual(len(self.forge.approvals), 1)
+        self.assertEqual(self.store.deferred(), [])
+
+    def test_deferred_restart_reconciles_unpinned_approval_before_undeferring(self):
+        self.deferred()
+
+        def crash_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise RuntimeError("worker killed right after unpinned POST")
+
+        self.forge.approve = crash_after_persist
+        with self.assertRaises(RuntimeError):
+            self.engine.tick()
+        self.assertTrue(self.store.has_pending_approval(REPO, 7))
+        self.forge.add(change(head_sha="c" * 40, review_requested=False, reviewers=()))
+        reconciled = []
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: (reconciled.append(p), ("revoked", "head moved"))[1]
+        reopened = Store(self.root / "state.db")
+        engine = Engine(reopened, lambda: self.config, {"gitlab": self.forge, "github": self.github},
+                        self.t3, self.fetch, self.runs, self.notify, self.clock)
+        engine.tick()
+        self.assertEqual(len(reconciled), 1)
+        self.assertFalse(reopened.has_pending_approval(REPO, 7))
+        self.assertEqual(reopened.deferred(), [])
 
     def test_deferred_approval_survives_a_restart(self):
         self.deferred()

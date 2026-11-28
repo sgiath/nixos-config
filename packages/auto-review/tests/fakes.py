@@ -146,9 +146,12 @@ class Forge:
         self.change_requests.append((path, change))
         self.journal.append(("request_changes", self.name, change.number))
 
-    def approve(self, path, change):
+    def approve(self, path, change, *, on_unpinned=None):
         self.approvals.append((path, change))
         self.journal.append(("approve", self.name, change.head_sha))
+
+    def reconcile_unpinned_approval(self, pending, *, on_revoke=None):
+        return "absent", ""
 
     def discovered(self, me):
         return []

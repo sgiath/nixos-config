@@ -1,5 +1,6 @@
 """The interface each forge implements. Every write is pinned to the reviewed head where the forge allows it."""
 
+from collections.abc import Callable
 from typing import Protocol
 
 from ..models import Change, Comment, FileDiff, Posted, Thread
@@ -7,6 +8,22 @@ from ..models import Change, Comment, FileDiff, Posted, Thread
 
 class ForgeError(Exception):
     pass
+
+
+class ApprovalStale(ForgeError):
+    """The MR/PR moved (closed, new head/base or retargeted) before or while approving; it is not approved."""
+
+
+class ApprovalRetry(ForgeError):
+    """The MR diff was preparing or `start_sha` drifted while approving without `--sha`; any approval was revoked."""
+
+
+class ApprovalRevokeFailed(ForgeError):
+    """An unpinned approval could not be verified or revoked after the MR changed; manual check needed."""
+
+    def __init__(self, message: str, *, permanent: bool = False):
+        super().__init__(message)
+        self.permanent = permanent
 
 
 class Forge(Protocol):
@@ -45,8 +62,19 @@ class Forge(Protocol):
     def resolve(self, path: str, number: int, thread_id: str) -> None:
         """Mark the thread resolved."""
 
-    def approve(self, path: str, change: Change) -> None:
-        """Approve as `me`, pinned to `change.head_sha`; nothing when `me` already approved."""
+    def approve(
+        self, path: str, change: Change, *, on_unpinned: Callable[[str, object], None] | None = None
+    ) -> str | None:
+        """Approve as `me`, pinned to `change.head_sha` (or unpinned after confirming `change`'s reviewed diff and
+        live branch refs when GitLab refuses `--sha` over an older diff version with the same head); nothing when
+        `me` already approved. `on_unpinned` records lifecycle transitions for unpinned writes (`"pending"`,
+        `"revoke"`, `"clear"`). Returns an optional event note."""
+
+    def reconcile_unpinned_approval(
+        self, pending: dict, *, on_revoke: Callable[[str], None] | None = None
+    ) -> tuple[str, str]:
+        """Reconcile an unpinned approval left pending by a timeout, crash, merge lock or failed revoke: returns
+        `("absent", "")`, `("pending", reason)`, `("verified", "")`, or `("revoked", reason)`."""
 
     def discovered(self, me: str) -> list[dict]:
         """Open review requests for `me` anywhere: {"forge", "path", "number", "title", "url"}."""

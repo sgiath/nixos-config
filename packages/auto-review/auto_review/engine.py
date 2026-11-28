@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import bundle
-from .forge.base import ForgeError
+from .forge.base import ApprovalRevokeFailed, ForgeError
 from .models import Change, Selection
 from .launch import Launcher
 from .publish import Publisher
@@ -35,6 +35,7 @@ STALL = timedelta(minutes=10)
 UNKNOWN_RESET = timedelta(minutes=30)
 IDENTITY_TTL = timedelta(hours=1)
 DISCOVERY_EVERY = timedelta(minutes=10)
+UNPINNED_SETTLE_GRACE = timedelta(seconds=120)
 CONTINUE = "Continue where you left off. The usage limit that stopped this review has reset."
 
 
@@ -65,6 +66,7 @@ class Engine:
         self._discovered_at: datetime | None = None
         self._settle_warned: set[int] = set()
         self._linked: set[str] = set()  # threads this process attached their MR/PR to
+        self._revoke_notified: set[tuple[str, int]] = set()
         self.launcher = Launcher(self)
         self.publisher = Publisher(self)
         self.threads = Threads(self)
@@ -92,6 +94,7 @@ class Engine:
         """
         settings = self.settings()
         self.last_poll_error = None
+        self._reconcile_approvals()
         for row in self.store.in_status(*BUSY):
             self._guard(row["id"], lambda r=row: self._advance(r, settings))
         if settings["auto_settle"]:
@@ -244,6 +247,20 @@ class Engine:
     def finish(self, row: dict, status: str, **fields) -> None:
         self._finish(row, status, **fields)
 
+    def unpinned_hook(self, row: dict):
+        """Callback for `forge.approve(..., on_unpinned=...)` to persist/mark-revoke/clear pending state."""
+        repo, number = row["repo"], row["number"]
+
+        def hook(action: str, value=None) -> None:
+            if action == "pending":
+                self.store.set_pending_approval(row, value, self.now().astimezone(UTC).isoformat())
+            elif action == "revoke":
+                self.store.mark_pending_revoke(repo, number, str(value or ""))
+            elif action == "clear":
+                self.store.clear_pending_approval(repo, number)
+
+        return hook
+
     # Advancing a review
 
     def _advance(self, row: dict, settings: dict) -> None:
@@ -309,6 +326,52 @@ class Engine:
             end = _parse(stopped_at)
         return {"active_seconds": row["active_seconds"] + _seconds(row["running_since"], end), "running_since": None}
 
+    def _reconcile_approvals(self) -> None:
+        """Verify or revoke any unpinned approval interrupted by a timeout, crash or failed revoke before any
+        review or deferred approval advances — even while paused or in quiet hours."""
+        for pending in self.store.pending_approvals():
+            self._guard(pending["review_id"], lambda p=pending: self._reconcile_approval(p))
+
+    def _reconcile_approval(self, pending: dict) -> None:
+        key = (pending["repo"], pending["number"])
+        forge = self.forges[pending["forge"]]
+        started = self.now()
+        try:
+            outcome, reason = forge.reconcile_unpinned_approval(
+                pending, on_revoke=lambda r: self.store.mark_pending_revoke(*key, r)
+            )
+        except ApprovalRevokeFailed as error:
+            if key not in self._revoke_notified:
+                self._revoke_notified.add(key)
+                self.record("error", f"approval revoke failed: {error}", review_id=pending["review_id"])
+                self.notify(
+                    f"Approval revoke failed: {bundle.ref(pending['forge'], pending['path'], pending['number'])}",
+                    str(error),
+                )
+            if error.permanent:
+                self.store.clear_pending_approval(*key)
+                self._revoke_notified.discard(key)
+            return
+        if outcome == "pending":
+            return
+        if outcome == "absent" and not pending.get("must_revoke") and self._within_settle_grace(pending, started):
+            return
+        self._revoke_notified.discard(key)
+        if outcome == "verified":
+            self.store.mark_approved(pending["review_id"], pending["attempt"], *key)
+            self.record("info", f"verified pending unpinned approval at @{pending['head_sha'][:8]}",
+                        review_id=pending["review_id"])
+            return
+        self.store.clear_pending_approval(*key)
+        if outcome == "revoked":
+            self.record("warn", f"revoked unverified unpinned approval: {reason}", review_id=pending["review_id"])
+        else:
+            self.record("info", "pending unpinned approval is not present on the forge", review_id=pending["review_id"])
+
+    def _within_settle_grace(self, pending: dict, at: datetime) -> bool:
+        created = pending.get("created_at")
+        return bool(created) and at - _parse(created) < UNPINNED_SETTLE_GRACE
+
     def _settle_pending(self) -> None:
         for row in self.store.in_status("done", "superseded"):
             if row["settled"] or not row["thread_id"]:
@@ -346,6 +409,8 @@ class Engine:
         me = self.me(repo["forge"])
         waiting = []
         for number in forge.candidates(repo["path"], me, repo["rules"]["include_authors"]):
+            if self.store.has_pending_approval(repo_id, number):
+                continue
             change = forge.change(repo["path"], number, me)
             verdict = eligibility(change, repo["rules"], me)
             if verdict.action != "review":

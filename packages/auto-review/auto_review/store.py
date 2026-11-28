@@ -57,6 +57,14 @@ CREATE TABLE IF NOT EXISTS threads (
   PRIMARY KEY (repo, number, marker)
 );
 CREATE TABLE IF NOT EXISTS deferred (repo TEXT NOT NULL, number INTEGER NOT NULL, PRIMARY KEY (repo, number));
+CREATE TABLE IF NOT EXISTS pending_approvals (
+  repo TEXT NOT NULL, number INTEGER NOT NULL, forge TEXT NOT NULL, path TEXT NOT NULL,
+  review_id INTEGER NOT NULL, attempt INTEGER NOT NULL,
+  head_sha TEXT NOT NULL, base_sha TEXT NOT NULL, start_sha TEXT NOT NULL,
+  target TEXT NOT NULL, url TEXT NOT NULL, created_at TEXT NOT NULL,
+  must_revoke INTEGER NOT NULL DEFAULT 0, revoke_reason TEXT,
+  PRIMARY KEY (repo, number)
+);
 """
 # open/disputed threads are watched for replies; the settled ones count as decided for every later review.
 WATCHED = ("open", "disputed")
@@ -356,6 +364,59 @@ class Store:
         """MRs whose threads are all settled but whose approval or reviewed state still waits: (repo, number)."""
         with self._lock:
             return [(r[0], r[1]) for r in self._db.execute("SELECT repo, number FROM deferred ORDER BY repo, number")]
+
+    def set_pending_approval(self, row: dict, change: Change, now: str) -> None:
+        """Persist an unpinned approval before the write so a timeout or restart always verifies or revokes it."""
+        start_sha = (change.diff_refs or {}).get("start_sha") or ""
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO pending_approvals (repo, number, forge, path, review_id, attempt, head_sha, base_sha,"
+                " start_sha, target, url, created_at, must_revoke, revoke_reason)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, NULL)"
+                " ON CONFLICT (repo, number) DO UPDATE SET"
+                " forge=excluded.forge, path=excluded.path, review_id=excluded.review_id, attempt=excluded.attempt,"
+                " head_sha=excluded.head_sha, base_sha=excluded.base_sha, start_sha=excluded.start_sha,"
+                " target=excluded.target, url=excluded.url, created_at=excluded.created_at,"
+                " must_revoke=0, revoke_reason=NULL",
+                (row["repo"], row["number"], row["forge"], row["path"], row["id"], row["attempt"],
+                 change.head_sha, change.base_sha, start_sha, change.target, change.url, now),
+            )
+
+    def mark_pending_revoke(self, repo: str, number: int, reason: str) -> None:
+        """Lock a pending unpinned approval into revocation so later polls never verify it if a branch reverts."""
+        with self._lock:
+            self._db.execute(
+                "UPDATE pending_approvals SET must_revoke = 1, revoke_reason = ? WHERE repo = ? AND number = ?",
+                (reason, repo, number),
+            )
+
+    def clear_pending_approval(self, repo: str, number: int) -> None:
+        with self._lock:
+            self._db.execute("DELETE FROM pending_approvals WHERE repo = ? AND number = ?", (repo, number))
+
+    def has_pending_approval(self, repo: str, number: int) -> bool:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT 1 FROM pending_approvals WHERE repo = ? AND number = ?", (repo, number)
+            ).fetchone()
+        return row is not None
+
+    def pending_approvals(self) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM pending_approvals ORDER BY repo, number").fetchall()
+        return [dict(r) for r in rows]
+
+    def mark_approved(self, review_id: int, attempt: int, repo: str, number: int) -> None:
+        """Record the review's originating attempt approved and clear any pending unpinned verification atomically."""
+        with self._lock:
+            self._db.execute("BEGIN")
+            try:
+                self._db.execute("UPDATE reviews SET approved = 1 WHERE id = ? AND attempt = ?", (review_id, attempt))
+                self._db.execute("DELETE FROM pending_approvals WHERE repo = ? AND number = ?", (repo, number))
+                self._db.execute("COMMIT")
+            except BaseException:
+                self._db.execute("ROLLBACK")
+                raise
 
     def disputed(self) -> list[dict]:
         with self._lock:

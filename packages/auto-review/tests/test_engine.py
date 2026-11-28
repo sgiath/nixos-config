@@ -2,7 +2,7 @@ from dataclasses import replace
 from unittest.mock import patch
 
 from auto_review.checkout import CheckoutError, HeadMoved
-from auto_review.forge.base import ForgeError
+from auto_review.forge.base import ApprovalRetry, ApprovalStale, ForgeError
 from auto_review.models import Note, Thread, ThreadState
 from tests.engine_case import EngineCase
 from tests.fakes import HEAD, REPO, change, raw_finding
@@ -230,6 +230,241 @@ class ApprovalTest(EngineCase):
         self.assertIn(self.row(review_id)["thread_id"], self.t3.reads)
         self.assertEqual(self.forge.approvals, [])
         self.assertFalse(self.row(review_id)["approved"])
+
+    def test_stale_approval_finishes_done_unapproved_and_settles(self):
+        review_id = self.start()
+        self.complete(review_id)
+        with patch.object(self.forge, "approve", side_effect=ApprovalStale("head moved to cccccccc")):
+            self.until(lambda: self.row(review_id)["status"] == "done", "stale approval should finish cleanly")
+        self.until(lambda: self.row(review_id)["settled"], "cleanly finished review should settle")
+        row = self.row(review_id)
+        self.assertEqual(row["outcome"], "clean")
+        self.assertFalse(row["approved"])
+        self.assertIsNone(row["error"])
+        self.assertEqual(self.notify.calls, [])
+
+    def test_retryable_approval_retries_then_approves_and_records_note(self):
+        review_id = self.start()
+        self.complete(review_id)
+        calls = [0]
+
+        def flaky_approve(path, item, **kwargs):
+            calls[0] += 1
+            if calls[0] == 1:
+                raise ApprovalRetry("target tip moved to eeeeeeee")
+            return "without --sha after confirming current diff"
+
+        with patch.object(self.forge, "approve", side_effect=flaky_approve):
+            self.engine.tick()
+            self.assertEqual(self.row(review_id)["status"], "posting")
+            self.assertFalse(self.row(review_id)["approved"])
+            self.engine.tick()
+        row = self.row(review_id)
+        self.assertEqual(row["status"], "done")
+        self.assertTrue(row["approved"])
+        self.assertIsNone(row["error"])
+        events = [e["message"] for e in self.store.events(review_id=review_id)]
+        self.assertTrue(any("without --sha after confirming current diff" in m for m in events), events)
+
+    def test_three_retryable_approval_failures_fail_review(self):
+        review_id = self.start()
+        self.complete(review_id)
+        with patch.object(self.forge, "approve", side_effect=ApprovalRetry("target tip moved")) as approve:
+            for _ in range(3):
+                self.engine.tick()
+        self.assertEqual(approve.call_count, 3)
+        row = self.row(review_id)
+        self.assertEqual(row["status"], "failed")
+        self.assertIn("target tip moved", row["error"])
+        self.assertFalse(row["approved"])
+        self.assertFalse(row["settled"])
+
+    def test_restart_after_unpinned_post_reconciles_moved_mr_before_publishing(self):
+        from auto_review.engine import Engine
+        from auto_review.store import Store
+
+        review_id = self.start()
+        self.complete(review_id)
+
+        def crash_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise RuntimeError("worker killed right after unpinned POST")
+
+        with patch.object(self.forge, "approve", side_effect=crash_after_persist):
+            with self.assertRaises(RuntimeError):
+                self.engine.tick()
+        self.assertTrue(self.store.has_pending_approval(REPO, 7))
+        # Author pushes a new commit while the service is down; forge retained the unverified approval.
+        self.forge.add(change(head_sha="c" * 40))
+        reconciled = []
+
+        def reconcile(pending, *, on_revoke=None):
+            reconciled.append(pending)
+            return "revoked", "head moved to cccccccc"
+
+        self.forge.reconcile_unpinned_approval = reconcile
+        reopened = Store(self.root / "state.db")
+        engine = Engine(reopened, lambda: self.config, {"gitlab": self.forge, "github": self.github},
+                        self.t3, self.fetch, self.runs, self.notify, self.clock)
+        engine.tick()
+        self.assertEqual(len(reconciled), 1)
+        self.assertFalse(reopened.has_pending_approval(REPO, 7))
+        self.assertFalse(reopened.get(review_id)["approved"])
+        self.assertEqual(reopened.get(review_id)["status"], "done")
+
+    def test_restart_after_unpinned_post_verifies_unchanged_mr_and_finishes_approved(self):
+        from auto_review.engine import Engine
+        from auto_review.store import Store
+
+        review_id = self.start()
+        self.complete(review_id)
+
+        def crash_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise RuntimeError("worker killed right after unpinned POST")
+
+        with patch.object(self.forge, "approve", side_effect=crash_after_persist):
+            with self.assertRaises(RuntimeError):
+                self.engine.tick()
+        self.forge.reconcile_unpinned_approval = lambda pending, **kw: ("verified", "")
+        reopened = Store(self.root / "state.db")
+        engine = Engine(reopened, lambda: self.config, {"gitlab": self.forge, "github": self.github},
+                        self.t3, self.fetch, self.runs, self.notify, self.clock)
+        engine.tick()
+        self.assertFalse(reopened.has_pending_approval(REPO, 7))
+        self.assertTrue(reopened.get(review_id)["approved"])
+        self.assertEqual(reopened.get(review_id)["status"], "done")
+        self.assertEqual(self.forge.approvals, [])
+
+    def test_uncertain_unpinned_timeout_stays_posting_and_reconciles_next_tick(self):
+        review_id = self.start()
+        self.complete(review_id)
+
+        def timeout_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise ForgeError("approving without --sha: timed out after 60s")
+
+        with patch.object(self.forge, "approve", side_effect=timeout_after_persist):
+            self.engine.tick()
+        self.assertEqual(self.row(review_id)["status"], "posting")
+        self.assertTrue(self.store.has_pending_approval(REPO, 7))
+        # Next tick: reconciliation fails transiently -> publish must wait instead of closing/skipping.
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: (_ for _ in ()).throw(ForgeError("network down"))
+        self.forge.add(change(head_sha="c" * 40))
+        self.engine.tick()
+        self.assertEqual(self.row(review_id)["status"], "posting")
+        self.assertTrue(self.store.has_pending_approval(REPO, 7))
+        # Once reachable: Step 0 revokes, then publish finishes cleanly without approval.
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: ("revoked", "head moved to cccccccc")
+        self.engine.tick()
+        self.assertFalse(self.store.has_pending_approval(REPO, 7))
+        self.assertFalse(self.row(review_id)["approved"])
+        self.assertEqual(self.row(review_id)["status"], "done")
+
+    def test_absent_reconcile_waits_for_settle_grace_and_catches_delayed_approval(self):
+        review_id = self.start()
+        self.complete(review_id)
+
+        def timeout_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise ForgeError("approving without --sha: timed out after 60s")
+
+        with patch.object(self.forge, "approve", side_effect=timeout_after_persist):
+            self.engine.tick()
+        self.forge.add(change(head_sha="c" * 40))
+        # 30s later: GitLab hasn't committed the delayed POST yet -> must keep pending instead of clearing.
+        self.clock.advance(seconds=30)
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: ("absent", "")
+        self.engine.tick()
+        self.assertTrue(self.store.has_pending_approval(REPO, 7))
+        self.assertEqual(self.row(review_id)["status"], "posting")
+        # 60s later: delayed POST has now committed on the moved MR -> Step 0 catches and revokes it.
+        self.clock.advance(seconds=30)
+        revoked = []
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: (revoked.append(p), ("revoked", "head moved"))[1]
+        self.engine.tick()
+        self.assertEqual(len(revoked), 1)
+        self.assertFalse(self.store.has_pending_approval(REPO, 7))
+        self.assertEqual(self.row(review_id)["status"], "done")
+
+    def test_absent_reconcile_clears_once_settle_grace_elapses(self):
+        review_id = self.start()
+        self.complete(review_id)
+
+        def timeout_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise ForgeError("approving without --sha: timed out after 60s")
+
+        with patch.object(self.forge, "approve", side_effect=timeout_after_persist):
+            self.engine.tick()
+        self.clock.advance(seconds=120)
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: ("absent", "")
+        self.engine.tick()
+        self.assertFalse(self.store.has_pending_approval(REPO, 7))
+        self.assertTrue(self.row(review_id)["approved"])
+        self.assertEqual(self.row(review_id)["status"], "done")
+
+    def test_absent_reconcile_uses_read_start_time_for_settle_grace(self):
+        review_id = self.start()
+        self.complete(review_id)
+
+        def timeout_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise ForgeError("approving without --sha: timed out after 60s")
+
+        with patch.object(self.forge, "approve", side_effect=timeout_after_persist):
+            self.engine.tick()
+        self.forge.add(change(head_sha="c" * 40))
+        # Read starts at +115s (inside 120s grace) and finishes at +122s (after 120s): must NOT clear.
+        self.clock.advance(seconds=115)
+
+        def slow_absent(pending, **kw):
+            self.clock.advance(seconds=7)
+            return "absent", ""
+
+        self.forge.reconcile_unpinned_approval = slow_absent
+        self.engine.tick()
+        self.assertTrue(self.store.has_pending_approval(REPO, 7))
+        self.assertEqual(self.row(review_id)["status"], "posting")
+        # Delayed approval landed at +117s and is caught on the next poll.
+        revoked = []
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: (revoked.append(p), ("revoked", "head moved"))[1]
+        self.engine.tick()
+        self.assertEqual(len(revoked), 1)
+        self.assertFalse(self.store.has_pending_approval(REPO, 7))
+
+    def test_absent_reconcile_preserves_fractional_seconds_in_settle_grace(self):
+        review_id = self.start()
+        self.complete(review_id)
+        self.clock.advance(milliseconds=900)
+
+        def timeout_after_persist(path, item, *, on_unpinned=None):
+            on_unpinned("pending", item)
+            raise ForgeError("approving without --sha: timed out after 60s")
+
+        with patch.object(self.forge, "approve", side_effect=timeout_after_persist):
+            self.engine.tick()
+        self.clock.advance(seconds=119, milliseconds=500)
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: ("absent", "")
+        self.engine.tick()
+        self.assertTrue(self.store.has_pending_approval(REPO, 7))
+        self.clock.advance(milliseconds=500)
+        self.engine.tick()
+        self.assertFalse(self.store.has_pending_approval(REPO, 7))
+
+    def test_reconcile_does_not_credit_old_attempt_approval_to_retry(self):
+        review_id = self.start()
+        self.finish(review_id, findings=[raw_finding()])
+        # Simulate a pending unpinned approval from attempt 1, followed by a manual retry (attempt 2).
+        self.store.set_pending_approval(self.row(review_id), change(), self.clock.iso())
+        self.engine.retry(review_id)
+        self.assertEqual(self.row(review_id)["attempt"], 2)
+        self.assertFalse(self.row(review_id)["approved"])
+        self.config["paused"] = True
+        self.forge.reconcile_unpinned_approval = lambda p, **kw: ("verified", "")
+        self.engine.tick()
+        self.assertFalse(self.store.has_pending_approval(REPO, 7))
+        self.assertFalse(self.row(review_id)["approved"], "attempt 1 approval must not credit attempt 2")
 
 
 class PrePostGateTest(EngineCase):
