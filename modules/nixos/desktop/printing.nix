@@ -1,9 +1,4 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ config, lib, ... }:
 
 {
   config = lib.mkIf config.sgiath.roles.desktop.enable {
@@ -18,10 +13,8 @@
     };
 
     # Canon MAXIFY MB2300 on the home LAN; BJNP broadcast discovery does not find it.
-    hardware.sane = {
-      enable = true;
-      extraBackends = [ (pkgs.writeTextDir "etc/sane.d/pixma.conf" "bjnp://192.168.1.221\n") ];
-    };
+    hardware.sane.enable = true;
+    environment.etc."sane.d/pixma.conf".text = "bjnp://192.168.1.221\n";
 
     users.users.sgiath.extraGroups = [
       "scanner"
