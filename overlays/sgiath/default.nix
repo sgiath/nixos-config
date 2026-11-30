@@ -99,4 +99,23 @@ in
         else
           prev.llm-agents.t3code-desktop;
     };
+
+  # graham33/nixos-dgx-spark references pkgs.kernelPatches.tools_128bit_types
+  # for its NVIDIA 7.0.14 kernel, which nixpkgs removed in 77b12d25 after its
+  # own kernels picked up Linux 10a47fb6; NVIDIA's kernel source still lacks
+  # __u128 while root linuxHeaders is 7.3. Remove once dgx-spark stops
+  # referencing pkgs.kernelPatches.tools_128bit_types; see
+  # UPSTREAM-WORKAROUNDS.md#dgx-spark-tools-128bit-types.
+  kernelPatches =
+    prev.kernelPatches
+    // lib.optionalAttrs (!(prev.kernelPatches ? tools_128bit_types)) {
+      tools_128bit_types = rec {
+        name = "tools-add-128-bit-integer-types-for-aarch64";
+        patch = final.fetchpatch {
+          name = name + ".patch";
+          url = "https://github.com/torvalds/linux/commit/10a47fb67340bca274276faf855d7d460afd9a7a.patch";
+          hash = "sha256-w6ZnvodW2kS3bqtZVvVN5qDt1Zc7fJvnywki3MBsER0=";
+        };
+      };
+    };
 }
