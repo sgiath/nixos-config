@@ -14,6 +14,7 @@
       mprocs
       presenterm
       rclone
+      magic-wormhole
       jq
 
       openssl
