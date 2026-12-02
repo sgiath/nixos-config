@@ -94,41 +94,56 @@ in
         }
       ];
 
-      systemd.services.cloudflare-warp.serviceConfig = {
-        ExecStart = lib.mkForce warpStart;
-        ReadWritePaths = lib.mkForce [ cfg.rootDir ];
-        TemporaryFileSystem = "/etc";
-        BindReadOnlyPaths = [
-          "/etc/static"
-          "/etc/ssl"
-          "/etc/pki"
-          "/etc/hosts"
-          "/etc/host.conf"
-          "/etc/gai.conf"
-          "/etc/nsswitch.conf"
-          "/etc/os-release"
-          "/etc/lsb-release"
-          "/etc/machine-id"
-          "/etc/passwd"
-          "/etc/group"
-        ]
-        ++ lib.optionals (cfg.clientCertificate != null) [
-          "${cfg.clientCertificate.certificate}:${clientCertDir}/client.pem"
-          "${cfg.clientCertificate.key}:${clientCertDir}/client-key.pem"
-        ];
-        # libc would hand WARP's own lookups (its connectivity check) to the
-        # host's nsncd, which resolves through the host resolv.conf and never
-        # reaches WARP's proxy; WARP then reconnects in a loop.
-        InaccessiblePaths = [ "/run/nscd" ];
-        # warp-svc writes DEBUG to stdout with no setting to lower it (about
-        # 100k journal lines a day on Ceres) and keeps its full log in
-        # /var/log/cloudflare-warp, so the journal keeps warnings and errors.
-        LogFilterPatterns = "WARN|ERROR|panicked";
+      # Keep /run/nscd's directory inode across nscd restarts (such as
+      # nixos-rebuild switch) so cloudflare-warp's InaccessiblePaths mount on
+      # /run/nscd is not detached.
+      systemd.services.nscd.serviceConfig.RuntimeDirectoryPreserve = "yes";
+
+      systemd.services.cloudflare-warp = {
+        after = [ "nscd.service" ];
+        wants = [ "nscd.service" ];
+        serviceConfig = {
+          ExecStart = lib.mkForce warpStart;
+          ReadWritePaths = lib.mkForce [ cfg.rootDir ];
+          TemporaryFileSystem = "/etc";
+          BindReadOnlyPaths = [
+            "/etc/static"
+            "/etc/ssl"
+            "/etc/pki"
+            "/etc/hosts"
+            "/etc/host.conf"
+            "/etc/gai.conf"
+            "/etc/nsswitch.conf"
+            "/etc/os-release"
+            "/etc/lsb-release"
+            "/etc/machine-id"
+            "/etc/passwd"
+            "/etc/group"
+          ]
+          ++ lib.optionals (cfg.clientCertificate != null) [
+            "${cfg.clientCertificate.certificate}:${clientCertDir}/client.pem"
+            "${cfg.clientCertificate.key}:${clientCertDir}/client-key.pem"
+          ];
+          # libc would hand WARP's own lookups (its connectivity check) to the
+          # host's nsncd, which resolves through the host resolv.conf and never
+          # reaches WARP's proxy; WARP then reconnects in a loop.
+          InaccessiblePaths = [ "/run/nscd" ];
+          # warp-svc writes DEBUG to stdout with no setting to lower it (about
+          # 100k journal lines a day on Ceres) and keeps its full log in
+          # /var/log/cloudflare-warp, so the journal keeps warnings and errors.
+          LogFilterPatterns = "WARN|ERROR|panicked";
+        };
       };
 
       services.coredns = {
         enable = true;
         config = ''
+          warp-svc:53 {
+            bind 127.0.0.1
+            errors
+            ${forward warpResolvers}
+          }
+
           ${lib.concatStringsSep " " (map (zone: "${zone}:53") warpZones)} {
             bind 127.0.0.1
             errors

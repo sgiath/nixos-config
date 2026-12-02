@@ -19,9 +19,14 @@ in
     ];
 
     # Launch once per graphical session, never during Home Manager activation.
+    # DefaultDependencies=false avoids the implicit Before=timers.target ->
+    # basic.target -> graphical-session.target ordering cycle with After=.
     systemd.user.timers.kitty = {
       Unit = {
         Description = "Launch Kitty at login";
+        DefaultDependencies = false;
+        Conflicts = [ "shutdown.target" ];
+        Before = [ "shutdown.target" ];
         PartOf = [ "graphical-session.target" ];
         After = [ "graphical-session.target" ];
         RefuseManualStart = true;

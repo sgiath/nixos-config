@@ -199,9 +199,14 @@ in
     };
 
     # Launch once per graphical session, never during Home Manager activation.
+    # DefaultDependencies=false avoids the implicit Before=timers.target ->
+    # basic.target -> graphical-session.target ordering cycle with After=.
     systemd.user.timers = lib.genAttrs [ "slack" "signal-desktop" "cinny" ] (name: {
       Unit = {
         Description = "Launch ${name} at login";
+        DefaultDependencies = false;
+        Conflicts = [ "shutdown.target" ];
+        Before = [ "shutdown.target" ];
         PartOf = [ "graphical-session.target" ];
         After = [ "graphical-session.target" ];
         RefuseManualStart = true;

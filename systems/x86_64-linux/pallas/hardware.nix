@@ -75,6 +75,7 @@
     "/boot" = {
       device = "/dev/disk/by-uuid/FDD7-48C9";
       fsType = "vfat";
+      options = [ "umask=0077" ];
     };
 
     # "/nas/homes" = {

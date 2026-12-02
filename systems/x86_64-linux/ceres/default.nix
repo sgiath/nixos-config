@@ -47,12 +47,18 @@
     # Minute-by-minute CPU, memory and I/O history (`sar`), to match a desktop freeze to its
     # cause after the fact; the default collects every 10 minutes. `-S XDISK` adds per-disk,
     # partition and filesystem activity (`sar -d`, `sar -F`), which sadc skips by default.
+    # It is set in /etc/sysconfig/sysstat (sourced by sa1) rather than collect-args alone so
+    # sysstat.service (`sa1 --boot`) also writes the XDISK header when creating the day's saDD.
     sysstat = {
       enable = true;
       collect-frequency = "*:*:00";
-      collect-args = "-S XDISK 1 1";
+      collect-args = "1 1";
     };
   };
+
+  environment.etc."sysconfig/sysstat".text = ''
+    SADC_OPTIONS="-S XDISK"
+  '';
 
   # Build-signing key for closures pushed to the servers; the public half is
   # secrets/ceres-cache.pub.

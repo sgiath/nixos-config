@@ -7,6 +7,7 @@
 {
   config = lib.mkIf config.sgiath.enable {
     boot = {
+      tmp.cleanOnBoot = true;
       loader =
         if config.sgiath.hardware.boot == "uefi" then
           {
