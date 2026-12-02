@@ -6,7 +6,7 @@
   p7zip,
 }:
 let
-  version = "2.41.3";
+  version = "2.41.4";
   pname = "5etools";
 
   img = import ./imgHashes.nix;
@@ -32,11 +32,11 @@ buildNpmPackage {
     pname = "5etools-src";
     url = "https://github.com/5etools-mirror-3/5etools-src/releases/download/v${version}/${pname}-v${version}.zip";
     stripRoot = false;
-    hash = "sha256-Re0I8oBz8Z1pH+9UZKX6SwpQsUJGcguCA/9b27N7bZc=";
+    hash = "sha256-gwiMqgBUgHQQeRp9vu1lXkEg5y9A87AA9eu2lPV9U3U=";
   };
 
   # To update: nix run nixpkgs#prefetch-npm-deps -- package-lock.json
-  npmDepsHash = "sha256-osBUlXvi8ru8M+LXzv3bxbNj7R49QG+JDM36f0mR5K8=";
+  npmDepsHash = "sha256-LRMoNA7MC5SMUcRZyhwbMBeWn+rMY455mX32DXxPsdc=";
 
   nativeBuildInputs = [ p7zip ];
 
