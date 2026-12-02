@@ -98,9 +98,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # Default branch: the v3.0.0 tag's Home Manager module lacks model and installModel.
     hex = {
-      url = "github:anomalyco/hex";
+      url = "github:anomalyco/hex/v3.5.2";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
@@ -133,7 +132,7 @@
     };
 
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v0.23.5";
+      url = "github:NousResearch/hermes-agent/v0.23.6";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
