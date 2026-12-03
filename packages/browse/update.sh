@@ -25,8 +25,9 @@ echo "==> browse: ${CURRENT} -> ${VERSION}"
 prefetch() {
 	local target="$1" url json
 	url="https://registry.npmjs.org/@opencode/browse-${target}/-/browse-${target}-${VERSION}.tgz"
-	json="$(nix store prefetch-file --json "${url}")"
-	jq -r .hash <<<"${json}"
+	# Runs inside $(...), where set -e is off: fail explicitly, and on a missing hash.
+	json="$(nix store prefetch-file --json "${url}")" || return 1
+	jq -er .hash <<<"${json}"
 }
 
 # Fetch both before touching default.nix so a missing platform leaves it unchanged.
