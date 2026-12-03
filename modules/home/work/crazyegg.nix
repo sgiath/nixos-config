@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  namespace,
   ...
 }:
 let
@@ -12,7 +13,12 @@ let
 in
 {
   config = lib.mkIf config.sgiath.work.crazyegg.enable {
-    home.packages = lib.optionals config.sgiath.roles.desktop.enable [
+    home.packages = [
+      # boat.dev sandboxes for ephemeral dev environments (sc-85759); the home
+      # repository's bin/boat-task drives it.
+      pkgs.${namespace}.boat
+    ]
+    ++ lib.optionals config.sgiath.roles.desktop.enable [
       pkgs.google-chrome
     ];
 
