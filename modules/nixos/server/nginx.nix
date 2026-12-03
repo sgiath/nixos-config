@@ -11,6 +11,7 @@
       acceptTerms = true;
       defaults = {
         email = "server@sgiath.dev";
+        keyType = "ec384";
         dnsProvider = "cloudflare";
         dnsResolver = "1.1.1.1:53";
         credentialFiles = {
@@ -40,6 +41,7 @@
       recommendedGzipSettings = true;
       recommendedOptimisation = true;
       recommendedTlsSettings = true;
+      sslProtocols = "TLSv1.3";
       recommendedProxySettings = true;
       commonHttpConfig = ''
         # Content negotiation helper used by sgiath.dev: default to HTML,
