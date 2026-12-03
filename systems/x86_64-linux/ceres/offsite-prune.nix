@@ -40,9 +40,6 @@ in
     restic_offsite_ssh_key.sopsFile = ../../../secrets/ceres.yaml;
   };
 
-  programs.ssh.knownHosts.${hygiea}.publicKey =
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGqJzng5fcIvKrHi1B+OxTklNJeUrMtRXwV2CWJxZbye";
-
   services.restic.backups.offsite-prune = {
     repository = "sftp:restic@${hygiea}:/var/lib/restic/vesta";
     passwordFile = config.sops.secrets.restic_offsite_password.path;
