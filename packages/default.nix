@@ -17,6 +17,7 @@ pkgs: {
   nebula-jetkvm = pkgs.callPackage ./nebula-jetkvm { };
   quickshell = pkgs.callPackage ./quickshell { };
   relay-tester = pkgs.callPackage ./relay-tester { };
+  sq-pq = pkgs.callPackage ./sq-pq { };
   t3code-nightly = pkgs.callPackage ./t3code-nightly { };
   t3code-nightly-desktop = pkgs.callPackage ./t3code-nightly-desktop { };
   t3code-nightly-device-tools = pkgs.callPackage ./t3code-nightly-device-tools { };
