@@ -195,6 +195,9 @@ host or replacing a host's SSH key, add its `ssh-to-age` public recipient to
 `.sops.yaml` and run `sops updatekeys` on the relevant files. Keep an offline
 backup of the administrator encryption key.
 
+Replacing the administrator's PGP subkeys, or moving to a post-quantum PGP key,
+is described in [`secrets/PGP-KEY-ROTATION.md`](secrets/PGP-KEY-ROTATION.md).
+
 User API credentials are readable only by `sgiath` and loaded into that user's
 shell sessions at runtime. `with-api-keys COMMAND` supplies them to commands
 started outside a login shell. Nix's GitHub token is included from a protected
