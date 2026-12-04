@@ -34,9 +34,10 @@ let
     manifest_version = 3;
     name = "Cinny External Link Opener";
     version = "1.0.0";
-    description = "Open external links from Cinny in the default browser";
+    description = "Open external links in the default browser and allow notifications for Cinny";
     key = cinnyExtensionKey;
     permissions = [
+      "contentSettings"
       "nativeMessaging"
       "storage"
       "tabs"
@@ -103,8 +104,10 @@ let
   # Without --class, the app window gets the URL-derived app_id (cinnyAppClass).
   # The bundled extension + profile-local native host forward external HTTP(S)
   # links to `gio open` so they open in the default browser instead of this
-  # profile. Single-instance focus prevents opening a second Cinny window
-  # against the same IndexedDB crypto store.
+  # profile, and grant desktop notifications for Cinny's exact origin without
+  # needing an address-bar prompt in --app mode. Autoplay is allowed so Cinny's
+  # own notification chime works from login. Single-instance focus prevents
+  # opening a second Cinny window against the same IndexedDB crypto store.
   cinnyApp =
     pkgs.runCommand "cinny"
       {
@@ -131,6 +134,7 @@ let
         chromium_args=(
           --user-data-dir="$profile_dir"
           --webrtc-ip-handling-policy=default_public_and_private_interfaces
+          --autoplay-policy=no-user-gesture-required
           --load-extension=${lib.escapeShellArg "${cinnyOpenExternalExtension}"}
           --app=${lib.escapeShellArg cinnyUrl}
         )

@@ -226,6 +226,7 @@ class BuiltManifestContractTest(unittest.TestCase):
 
         ext_id = extension_id_from_key(ext["key"])
         self.assertEqual(host["allowed_origins"], [f"chrome-extension://{ext_id}/"])
+        self.assertIn("contentSettings", ext["permissions"])
         self.assertTrue(os.access(host["path"], os.X_OK))
 
 

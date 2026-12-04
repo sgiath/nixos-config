@@ -45,6 +45,48 @@ async function loadExemptTabs() {
 const exemptTabsReady = loadExemptTabs();
 let persistQueue = Promise.resolve();
 
+function originContentSettingPattern(origin) {
+  const parsed = new URL(origin);
+  const port = parsed.port || (parsed.protocol === "https:" ? "443" : "80");
+  return `${parsed.protocol}//${parsed.hostname}:${port}/*`;
+}
+
+function allowCinnyNotifications() {
+  if (!chrome.contentSettings?.notifications) return;
+  const primaryPattern = originContentSettingPattern(globalThis.CINNY_ORIGIN);
+  chrome.contentSettings.notifications.get(
+    { primaryUrl: `${globalThis.CINNY_ORIGIN}/` },
+    (details) => {
+      if (chrome.runtime.lastError) {
+        console.error(
+          "cinny-open-external: failed to query notification setting:",
+          chrome.runtime.lastError.message,
+        );
+        return;
+      }
+      if (details?.setting === "allow") return;
+      chrome.contentSettings.notifications.set(
+        {
+          primaryPattern,
+          setting: "allow",
+        },
+        () => {
+          if (chrome.runtime.lastError) {
+            console.error(
+              "cinny-open-external: failed to allow notifications:",
+              chrome.runtime.lastError.message,
+            );
+          }
+        },
+      );
+    },
+  );
+}
+
+allowCinnyNotifications();
+chrome.runtime.onInstalled.addListener(allowCinnyNotifications);
+chrome.runtime.onStartup.addListener(allowCinnyNotifications);
+
 function enqueuePersistExemptTabs() {
   persistQueue = persistQueue.then(async () => {
     await exemptTabsReady;
