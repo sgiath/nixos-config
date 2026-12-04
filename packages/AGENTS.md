@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-Custom packages exposed through Snowfall as `sgiath.<name>` and registered manually in `packages/default.nix`.
+Custom packages exposed as `pkgs.sgiath.<name>` (via `overlays/default.nix`) and `packages.<system>.<name>` (filtered by `meta.platforms`), registered explicitly in `packages/default.nix`.
 
 ## WHERE TO LOOK
 
@@ -28,7 +28,7 @@ Custom packages exposed through Snowfall as `sgiath.<name>` and registered manua
 ## ANTI-PATTERNS
 
 - Do not add a package directory without adding it to `packages/default.nix`.
-- Do not use `nix-shell` shebangs; add updater tools to `shells/default/default.nix`.
+- Do not use `nix-shell` shebangs; add updater tools to `shells/default.nix`.
 - Do not copy `relay-tester`'s `nix-shell -p cargo rustc --run ...` pattern into new scripts.
 - Do not update only one hash in composite packages (`eve-flipper`, `clawpatch`, `dnd5etools`).
 - Do not forget `dnd5etools/update-img-hashes.sh` when image assets changed.

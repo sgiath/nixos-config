@@ -27,7 +27,7 @@ writeShellApplication {
       cat <<EOF
     Usage: live-install [--keep-disks] <host>
 
-    Installs systems/x86_64-linux/<host> from ~/nixos onto this machine.
+    Installs an x86_64-linux host from systems/<host> in ~/nixos onto this machine.
 
       --keep-disks  Skip disko; expect the target filesystems mounted at /mnt.
     EOF
@@ -79,9 +79,22 @@ writeShellApplication {
     # Nix Git flakes omit untracked files, including modules absent upstream.
     git -C "$repo" add -A
 
-    host_dir="$repo/systems/x86_64-linux/$host"
+    host_dir="$repo/systems/$host"
     if [[ ! -d "$host_dir" ]]; then
-      echo "ERROR: $host_dir does not exist; create the host first (nixos-generate-config --no-filesystems --show-hardware-config)" >&2
+      echo "ERROR: $host_dir does not exist; create the host directory and add '$host' to nixosConfigurations in flake.nix first (nixos-generate-config --no-filesystems --show-hardware-config)" >&2
+      exit 1
+    fi
+
+    configured_hosts=$(nix eval --raw "$repo#nixosConfigurations" \
+      --apply 'cs: builtins.concatStringsSep " " (builtins.attrNames cs)')
+    if [[ " $configured_hosts " != *" $host "* ]]; then
+      echo "ERROR: $host is not in nixosConfigurations (configured: $configured_hosts)" >&2
+      exit 1
+    fi
+
+    host_system=$(nix eval --raw "$repo#nixosConfigurations.$host.config.nixpkgs.hostPlatform.system")
+    if [[ "$host_system" != "x86_64-linux" ]]; then
+      echo "ERROR: $host targets $host_system; live-install only supports x86_64-linux hosts" >&2
       exit 1
     fi
 

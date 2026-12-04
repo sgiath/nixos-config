@@ -2,17 +2,23 @@
   lib,
   pkgs,
   inputs,
-  namespace,
   modulesPath,
   ...
 }:
 let
-  cachePolicy = (import ../../../flake.nix).nixConfig;
+  cachePolicy = (import ../../flake.nix).nixConfig;
 in
 {
   imports = [ "${modulesPath}/installer/cd-dvd/installation-cd-minimal.nix" ];
 
+  networking.hostName = "live";
   nixpkgs.hostPlatform = "x86_64-linux";
+
+  home-manager.users.sgiath.imports = [ ./home ];
+
+  # Start Wi-Fi and SSH at boot (previously added by nixos-generators install-iso).
+  systemd.services.wpa_supplicant.wantedBy = lib.mkForce [ "multi-user.target" ];
+  systemd.services.sshd.wantedBy = lib.mkForce [ "multi-user.target" ];
 
   isoImage = {
     makeEfiBootable = true;
@@ -21,10 +27,10 @@ in
   };
 
   # Snapshot of this repository; `live-install` copies it to ~/nixos.
-  environment.etc."sgiath/nixos".source = ../../../.;
+  environment.etc."sgiath/nixos".source = ../../.;
 
   users.mutableUsers = false;
-  users.users.sgiath = import ../../../modules/nixos/common/account.nix // {
+  users.users.sgiath = import ../../modules/nixos/common/account.nix // {
     extraGroups = [ "wheel" ];
   };
   users.defaultUserShell = pkgs.zsh;
@@ -43,7 +49,7 @@ in
   };
 
   environment.systemPackages = with pkgs; [
-    pkgs.${namespace}.live-install
+    pkgs.sgiath.live-install
     inputs.disko.packages.${pkgs.stdenv.hostPlatform.system}.disko
     neovim
     parted

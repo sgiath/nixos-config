@@ -13,7 +13,7 @@ when the instance is lost (e.g. Oracle reclaimed and terminated it).
   restrictive networks) from `0.0.0.0/0`, **source port All**. A source port of 4242 only admits lighthouses.
 - A new instance gets a new public IP: put it into `lighthouse` of the `hygiea`
   peer in `modules/nixos/common/nebula.nix`, the instance OCID into
-  `systems/x86_64-linux/vesta/hygiea-watchdog.nix`, and redeploy every host,
+  `systems/vesta/hygiea-watchdog.nix`, and redeploy every host,
   rerun `scripts/nebula-jetkvm.sh` for each JetKVM and `scripts/nebula-mobile.sh`
   for the phone.
 - Watchdog identity: group `HygieaRestarter`, API user `hygiea-watchdog`
@@ -38,7 +38,7 @@ ssh-keygen -t ed25519 -N "" -C root@hygiea -f "$state/extra/etc/ssh/ssh_host_ed2
 nix develop --command ssh-to-age -i "$state/extra/etc/ssh/ssh_host_ed25519_key.pub"
 # put the age key into .sops.yaml (&hygiea), then:
 nix develop --command sops updatekeys secrets/hygiea.yaml
-# and update the public key in systems/x86_64-linux/ceres/offsite-prune.nix
+# and update the public key in systems/ceres/offsite-prune.nix
 ```
 
 ## Install

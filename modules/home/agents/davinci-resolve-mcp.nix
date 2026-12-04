@@ -3,13 +3,12 @@
   lib,
   pkgs,
   osConfig,
-  namespace,
   ...
 }:
 let
   cfg = config.services.davinci-resolve-mcp;
   resolve = pkgs.davinci-resolve-studio;
-  mcp = pkgs.${namespace}.davinci-resolve-mcp;
+  mcp = pkgs.sgiath.davinci-resolve-mcp;
   state = "${config.xdg.stateHome}/davinci-resolve-mcp";
   start = pkgs.writeShellScript "start-davinci-resolve-mcp" ''
     set -euo pipefail

@@ -18,12 +18,12 @@
 
   sgiath.nebula = {
     enable = true;
-    secretsFile = ../../../secrets/hygiea.yaml;
+    secretsFile = ../../secrets/hygiea.yaml;
   };
   services.pi-hole.enable = true;
 
   sops = {
-    defaultSopsFile = ../../../secrets/hygiea.yaml;
+    defaultSopsFile = ../../secrets/hygiea.yaml;
     age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
     gnupg.sshKeyPaths = [ ];
   };
@@ -51,7 +51,7 @@
       '';
     };
 
-  users.users.sgiath = import ../../../modules/nixos/common/account.nix // {
+  users.users.sgiath = import ../../modules/nixos/common/account.nix // {
     extraGroups = [ "wheel" ];
   };
   security.sudo.wheelNeedsPassword = false;

@@ -1,7 +1,7 @@
 # Nightly encrypted restic backup of Vesta's irreplaceable state to the
-# append-only REST server on Hygiea (systems/aarch64-linux/hygiea/backup.nix).
+# append-only REST server on Hygiea (systems/hygiea/backup.nix).
 # Vesta can add snapshots but not delete them; Ceres prunes
-# (systems/x86_64-linux/ceres/offsite-prune.nix). Hygiea never sees the
+# (systems/ceres/offsite-prune.nix). Hygiea never sees the
 # repository password, which also lives in secrets/ceres.yaml for restores.
 #
 # Not backed up: anything rebuildable or downloaded (Nix store, Docker and
@@ -112,8 +112,8 @@ let
 in
 {
   sops.secrets = {
-    restic_offsite_password.sopsFile = ../../../secrets/vesta.yaml;
-    restic_offsite_rest_env.sopsFile = ../../../secrets/vesta.yaml;
+    restic_offsite_password.sopsFile = ../../secrets/vesta.yaml;
+    restic_offsite_rest_env.sopsFile = ../../secrets/vesta.yaml;
   };
 
   services.restic.backups.offsite = {

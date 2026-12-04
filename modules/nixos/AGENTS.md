@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-Role-based NixOS modules. Snowfall imports every `<dir>/default.nix` into every host, so everything is gated by options, never by import selection. `common/` is the baseline behind `sgiath.enable`; `hardware/` selects GPU/kernel/boot; `desktop/`, `laptop/`, `server/`, `gaming/` are `sgiath.roles.*` toggles; `services/` and `sites/` hook `services.<name>.enable` / `sgiath.sites.<name>.enable`.
+Role-based NixOS modules. `modules/nixos/default.nix` imports every top-level module group into every host, so everything is gated by options, never by import selection. `common/` is the baseline behind `sgiath.enable`; `hardware/` selects GPU/kernel/boot; `desktop/`, `laptop/`, `server/`, `gaming/` are `sgiath.roles.*` toggles; `services/` and `sites/` hook `services.<name>.enable` / `sgiath.sites.<name>.enable`.
 
 ## WHERE TO LOOK
 
@@ -35,8 +35,7 @@ Role-based NixOS modules. Snowfall imports every `<dir>/default.nix` into every 
 
 ## CONVENTIONS
 
-- One `default.nix` per top-level directory; subdirectory files are imported explicitly by name.
-- `default.nix` never references `pkgs`: Snowfall substitutes its channel `pkgs` (no module-provided overlays) there. Keep bodies in sibling files (`role.nix`, `users.nix`, `<service>.nix`).
+- `modules/nixos/default.nix` imports the top-level groups explicitly, and each group's `default.nix` imports its sibling files explicitly. All modules receive the final `pkgs` (including module-provided overlays).
 - File names are kebab-case and match the option they hook (`services/ntfy-sh.nix` ↔ `services.ntfy-sh.enable`).
 - Roles push Home Manager options: `common` sets `home-manager.users.sgiath.sgiath.{enable,roles.terminal.enable}`, `desktop`/`gaming` set their matching `roles.*.enable`.
 - Server services gate on `config.sgiath.roles.server.enable && config.services.<name>.enable`; sites additionally on `sgiath.sites.<name>.enable`.
@@ -46,7 +45,7 @@ Role-based NixOS modules. Snowfall imports every `<dir>/default.nix` into every 
 
 ## ANTI-PATTERNS
 
-- Do not add a `default.nix` inside a subdirectory or gate behavior by import selection.
+- Do not gate behavior by import selection; import all shared modules and gate with `lib.mkIf`.
 - Do not branch on `networking.hostName`; add a role or host-level setting instead.
 - Do not install Wayland or graphical applications outside the desktop role; servers are headless.
 - Do not put user-facing Home Manager config here; use `modules/home`.

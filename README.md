@@ -10,7 +10,7 @@ cd ~/nixos
 nix run .#burn-iso -- /dev/sdX
 ```
 
-This builds `install-isoConfigurations.live` with a baked snapshot of this
+This builds `packages.x86_64-linux.live-iso` (`.#live-iso`) with a baked snapshot of this
 configuration, writes the ISO, and appends a `SGIATH-KEYS` FAT partition. GPG
 secret keys and ownertrust are exported directly from your running user
 keyring onto that partition, never through Nix or the store. Protect the USB

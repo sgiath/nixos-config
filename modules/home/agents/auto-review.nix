@@ -3,13 +3,12 @@
   lib,
   pkgs,
   apiKeyWrapper,
-  namespace,
   ...
 }:
 let
   inherit (lib) mkOption types;
   cfg = config.services.auto-review;
-  package = pkgs.${namespace}.auto-review;
+  package = pkgs.sgiath.auto-review;
 
   reviewer = types.submodule {
     options = {

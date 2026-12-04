@@ -60,7 +60,7 @@ writeShellApplication {
 
     if [[ -z "$iso" ]]; then
       echo "==> Building the live ISO"
-      out=$(nix build --no-link --print-out-paths "$HOME/nixos#install-isoConfigurations.live")
+      out=$(nix build --no-link --print-out-paths "$HOME/nixos#live-iso")
       iso=$(echo "$out"/iso/*.iso)
     fi
     [[ -f "$iso" ]] || { echo "ERROR: ISO not found: $iso" >&2; exit 1; }

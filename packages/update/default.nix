@@ -325,8 +325,8 @@ writeShellScriptBin "update" ''
 
   if [[ "$target" == --iso ]]; then
     # The ISO keeps the user's `result` link.
-    step_start "Building install-isoConfigurations.live"
-    nix build --no-update-lock-file "$@" --out-link result "$flake#install-isoConfigurations.live" \
+    step_start "Building live-iso"
+    nix build --no-update-lock-file "$@" --out-link result "$flake#live-iso" \
       || step_fail
     echo "    $(readlink -e result) ($((SECONDS - step_time))s)"
   fi

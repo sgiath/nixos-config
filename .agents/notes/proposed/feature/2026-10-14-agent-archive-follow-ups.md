@@ -13,7 +13,7 @@ tried.
 ## Proposal
 
 - **Offsite restore check.** Vesta's nightly restic backup to Hygiea
-  (`systems/x86_64-linux/vesta/offsite-backup.nix`) includes
+  (`systems/vesta/offsite-backup.nix`) includes
   `/var/backup/agent-archive`; restore a closed month's Parquet files from it
   into scratch tables and compare them with that month of `archive.raw` and
   `archive.cliproxy`.

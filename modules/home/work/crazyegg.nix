@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  namespace,
   ...
 }:
 let
@@ -16,7 +15,7 @@ in
     home.packages = [
       # boat.dev sandboxes for ephemeral dev environments (sc-85759); the home
       # repository's bin/boat-task drives it.
-      pkgs.${namespace}.boat
+      pkgs.sgiath.boat
     ]
     ++ lib.optionals config.sgiath.roles.desktop.enable [
       pkgs.google-chrome

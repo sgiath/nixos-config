@@ -1,5 +1,4 @@
 {
-  namespace,
   config,
   lib,
   pkgs,
@@ -21,7 +20,7 @@
       acmeRoot = null;
 
       # static files
-      root = "${pkgs.${namespace}.dnd5etools}";
+      root = "${pkgs.sgiath.dnd5etools}";
 
       locations = {
         "/" = {

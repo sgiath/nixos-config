@@ -16,11 +16,6 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    nixos-generators = {
-      url = "github:nix-community/nixos-generators";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
     nix-index-database = {
       url = "github:nix-community/nix-index-database";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -28,18 +23,6 @@
 
     disko = {
       url = "github:nix-community/disko";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-
-    flake-utils-plus-fixed.url = "path:./vendor/flake-utils-plus-fixed";
-
-    snowfall-lib = {
-      url = "github:snowfallorg/lib";
-      inputs.flake-utils-plus.follows = "flake-utils-plus-fixed";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
-    treefmt-nix = {
-      url = "github:numtide/treefmt-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -170,47 +153,27 @@
   };
 
   outputs =
-    inputs:
+    { self, nixpkgs, ... }@inputs:
     let
-      lib = inputs.snowfall-lib.mkLib {
-        inherit inputs;
-        src = ./.;
+      inherit (nixpkgs) lib;
 
-        snowfall = {
-          namespace = "sgiath";
-          meta = {
-            name = "sgiath";
-            title = "sgiath's dotfiles";
-          };
-        };
-      };
-    in
-    lib.mkFlake {
-      outputs-builder =
-        channels:
-        let
-          treefmt = inputs.treefmt-nix.lib.evalModule channels.nixpkgs {
-            projectRootFile = "flake.nix";
-            programs.nixfmt.enable = true;
-          };
-        in
-        {
-          formatter = treefmt.config.build.wrapper;
-        };
-      channels-config = {
-        allowUnfree = true;
-      };
-
-      overlays = with inputs; [
-        hyprland.overlays.default
-        hermes-agent.overlays.default
-        llm-agents.overlays.shared-nixpkgs
-        prismlauncher.overlays.default
-        comfyui.overlays.default
-        herdr.overlays.default
+      systems = [
+        "x86_64-linux"
+        "aarch64-linux"
       ];
+      forAllSystems = lib.genAttrs systems;
 
-      systems.modules.nixos = with inputs; [
+      allOverlays = import ./overlays { inherit inputs; };
+
+      pkgsFor =
+        system:
+        import nixpkgs {
+          inherit system;
+          config.allowUnfree = true;
+          overlays = allOverlays;
+        };
+
+      externalNixosModules = with inputs; [
         hyprland.nixosModules.default
         disko.nixosModules.disko
         sops-nix.nixosModules.sops
@@ -224,7 +187,7 @@
         dgx-spark.nixosModules.dgx-spark
       ];
 
-      homes.modules = with inputs; [
+      externalHomeModules = with inputs; [
         hyprland.homeManagerModules.default
         sops-nix.homeManagerModules.sops
         nix-index-database.homeModules.nix-index
@@ -232,5 +195,66 @@
         hex.homeManagerModules.default
         worktrunk.homeModules.default
       ];
+
+      mkHost =
+        hostDir:
+        nixpkgs.lib.nixosSystem {
+          # Every host declares nixpkgs.hostPlatform; omit legacy `system`.
+          specialArgs = { inherit inputs; };
+          modules = [
+            hostDir
+            (
+              { pkgs, ... }:
+              {
+                nixpkgs.config.allowUnfree = true;
+                nixpkgs.overlays = allOverlays;
+
+                system.configurationRevision = lib.mkIf (self ? rev) self.rev;
+                nix.registry.self.flake = self;
+                nix.package = lib.mkDefault pkgs.nixVersions.latest;
+
+                home-manager = {
+                  useGlobalPkgs = true;
+                  useUserPackages = false;
+                  extraSpecialArgs = { inherit inputs; };
+                  sharedModules = externalHomeModules ++ [ ./modules/home ];
+                };
+              }
+            )
+            ./modules/nixos
+          ]
+          ++ externalNixosModules
+          ++ [ inputs.home-manager.nixosModules.home-manager ];
+        };
+
+      liveSystem = mkHost ./systems/live;
+    in
+    {
+      nixosConfigurations = lib.genAttrs [
+        "ceres"
+        "pallas"
+        "vesta"
+        "juno1"
+        "hygiea"
+      ] (host: mkHost ./systems/${host});
+
+      packages = forAllSystems (
+        system:
+        let
+          pkgs = pkgsFor system;
+        in
+        lib.filterAttrs (_: lib.meta.availableOn pkgs.stdenv.hostPlatform) pkgs.sgiath
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          live-iso = liveSystem.config.system.build.isoImage;
+        }
+      );
+
+      checks = forAllSystems (system: import ./checks (pkgsFor system));
+
+      devShells = forAllSystems (system: {
+        default = (pkgsFor system).callPackage ./shells { };
+      });
+
+      formatter = forAllSystems (system: (pkgsFor system).nixfmt-tree);
     };
 }

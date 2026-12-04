@@ -199,7 +199,7 @@ in
       #   clickhouse-client --port 9001 --user archive \
       #     --query 'INSERT INTO archive.raw FORMAT Parquet' < raw-YYYYMM.parquet
       # Vesta's nightly restic backup to Hygiea includes ${backupDir}
-      # (systems/x86_64-linux/vesta/offsite-backup.nix).
+      # (systems/vesta/offsite-backup.nix).
       systemd.services.agent-archive-backup = {
         description = "Agent archive Parquet backup";
         requires = [ "clickhouse.service" ];

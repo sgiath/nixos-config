@@ -20,7 +20,7 @@ let
       ];
     };
     # Backup lighthouse/relay, Pi-hole and backup target on Oracle Cloud
-    # (systems/aarch64-linux/hygiea); keeps the overlay up while Vesta is down.
+    # (systems/hygiea); keeps the overlay up while Vesta is down.
     hygiea = {
       ip4 = "10.42.0.3";
       ip6 = "fd51:da00:4788::3";

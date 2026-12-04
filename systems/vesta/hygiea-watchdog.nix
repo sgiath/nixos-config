@@ -82,7 +82,7 @@ let
   };
 in
 {
-  sops.secrets.hygiea_oci_key.sopsFile = ../../../secrets/vesta.yaml;
+  sops.secrets.hygiea_oci_key.sopsFile = ../../secrets/vesta.yaml;
 
   systemd.services.hygiea-watchdog = {
     description = "Start Hygiea when Oracle stopped it";

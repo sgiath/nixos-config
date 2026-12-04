@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  namespace,
   ...
 }:
 {
@@ -11,11 +10,11 @@
       stateVersion = "23.11";
 
       packages = with pkgs; [
-        pkgs.${namespace}.update
-        pkgs.${namespace}.fix-images
-        pkgs.${namespace}.fix-video
-        pkgs.${namespace}.clear-cache
-        pkgs.${namespace}.burn-iso
+        pkgs.sgiath.update
+        pkgs.sgiath.fix-images
+        pkgs.sgiath.fix-video
+        pkgs.sgiath.clear-cache
+        pkgs.sgiath.burn-iso
 
         # general programs I want to have always available
         imagemagick

@@ -45,7 +45,7 @@ systemd-boot "Windows 11" entry or the firmware boot menu.
 3. **Agent:** build the live ISO from HEAD (the checkout may hold other sessions'
    uncommitted edits) and write it without GPG keys, which this flow does not need:
    ```bash
-   iso=$(nix build --no-link --print-out-paths "git+file://$PWD?rev=$(git rev-parse HEAD)&lfs=1#install-isoConfigurations.live")
+   iso=$(nix build --no-link --print-out-paths "git+file://$PWD?rev=$(git rev-parse HEAD)&lfs=1#live-iso")
    printf '%s\n' sdX | nix run .#burn-iso -- --no-keys --iso "$iso"/iso/*.iso /dev/sdX
    ```
 4. **sgiath, at Pallas:** plug in the stick, power on and press F12 for the boot
@@ -54,20 +54,20 @@ systemd-boot "Windows 11" entry or the firmware boot menu.
 5. **sgiath:** the console logs in as `sgiath`. Run `nmtui` → "Activate a
    connection" → your Wi-Fi (or plug in Ethernet). Run `ip -br a` and send the
    agent the IPv4 address.
-6. **Agent:** `systems/x86_64-linux/pallas/reinstall.sh inspect <ip>`. Report the
+6. **Agent:** `systems/pallas/reinstall.sh inspect <ip>`. Report the
    layout and the partitions to delete: every Omarchy partition (Linux
    filesystem, LUKS, swap, and its own ESP if it has one). If Omarchy's boot
    files (Limine, `EFI/Linux`) live on the Windows ESP, list them too.
 7. **sgiath:** confirm the partitions to delete.
-8. **Agent:** `systems/x86_64-linux/pallas/reinstall.sh partition <ip> /dev/nvmeXn1 <n>...`.
+8. **Agent:** `systems/pallas/reinstall.sh partition <ip> /dev/nvmeXn1 <n>...`.
    If Omarchy used the Windows ESP, delete only its own files there (never
    `EFI/Microsoft`, and `EFI/BOOT` only if it holds Limine).
-9. **Agent:** `systems/x86_64-linux/pallas/reinstall.sh install <ip>`. Then remove
+9. **Agent:** `systems/pallas/reinstall.sh install <ip>`. Then remove
    Omarchy's firmware boot entry (`sudo efibootmgr -b XXXX -B` over SSH) and check
    that "Linux Boot Manager" comes first in the boot order.
 10. **sgiath:** reboot, remove the stick, pick NixOS in systemd-boot, log in and
     connect Wi-Fi with the "Wi-Fi" launcher entry.
-11. **Agent:** `systems/x86_64-linux/pallas/reinstall.sh verify pallas.nebula.sgiath.dev`
+11. **Agent:** `systems/pallas/reinstall.sh verify pallas.nebula.sgiath.dev`
     (the laptop firewall closes SSH on the LAN; only Nebula gets in): no failed
     units, `/run/secrets` populated, Nebula up, NVIDIA driver loaded. Then
     `rm -rf "$XDG_RUNTIME_DIR/pallas-install"`.

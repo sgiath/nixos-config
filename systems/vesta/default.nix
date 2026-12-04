@@ -17,6 +17,8 @@ in
   networking.hostName = "vesta";
   networking.wireguard.enable = false;
 
+  home-manager.users.sgiath.imports = [ ./home ];
+
   # Vesta is a Nebula lighthouse/relay through its endpoint in the peers table
   # (modules/nixos/common/nebula.nix); the router forwards UDP 4242 to it.
   services.nebula.networks.sgiath = {
@@ -41,7 +43,7 @@ in
 
   # Public half: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICBRFfD529DRzTfnEYxXMP76qDRwacacMxyRZCN/C4Ax
   sops.secrets.nebula-sshd-host-key = {
-    sopsFile = ../../../secrets/vesta.yaml;
+    sopsFile = ../../secrets/vesta.yaml;
     key = "nebula_sshd_host_key";
     owner = nebula.user;
     group = nebula.group;

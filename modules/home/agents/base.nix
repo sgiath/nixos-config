@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  namespace,
   ...
 }:
 {
@@ -13,7 +12,7 @@
     home.packages = [
       pkgs.python3
       pkgs.uv
-      pkgs.${namespace}.bird
+      pkgs.sgiath.bird
       pkgs.nodejs
       pkgs.bun
       pkgs.sysstat
@@ -36,9 +35,9 @@
       # Hermes
       pkgs.llm-agents.hermes-agent
     ]
-    # Upstream ships only an amd64 Linux build; absent from pkgs.${namespace} on aarch64.
+    # Upstream ships only an amd64 Linux build; keep the x86_64 guard rather than relying on pkgs.sgiath filtering.
     ++ (lib.optionals pkgs.stdenv.hostPlatform.isx86_64 [
-      pkgs.${namespace}.whiteboard
+      pkgs.sgiath.whiteboard
     ])
     ++ (lib.optionals config.sgiath.roles.desktop.enable [
       pkgs.llm-agents.grok-bot

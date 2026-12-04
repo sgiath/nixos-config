@@ -1,8 +1,8 @@
 # Offsite target for Vesta's encrypted restic snapshots
-# (systems/x86_64-linux/vesta/offsite-backup.nix). Append-only, so a
+# (systems/vesta/offsite-backup.nix). Append-only, so a
 # compromised Vesta cannot delete history; Hygiea never holds the repository
 # password. Ceres prunes and checks the repository over SFTP as the restic
-# user (systems/x86_64-linux/ceres/offsite-prune.nix).
+# user (systems/ceres/offsite-prune.nix).
 { config, ... }:
 let
   port = 8000;

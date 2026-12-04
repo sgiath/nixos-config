@@ -3,11 +3,10 @@
   lib,
   pkgs,
   osConfig,
-  namespace,
   ...
 }:
 let
-  blenderMcp = pkgs.${namespace}.blender-mcp;
+  blenderMcp = pkgs.sgiath.blender-mcp;
 
   # Cycles renders on AMD GPUs only through HIP, which needs the ROCm build.
   base = if osConfig.sgiath.hardware.gpu == "amd" then pkgs.pkgsRocm.blender else pkgs.blender;

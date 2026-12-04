@@ -2,13 +2,12 @@
   config,
   lib,
   pkgs,
-  namespace,
   ...
 }:
 let
   cfg = config.services.browse;
   nebula = config.sgiath.nebula;
-  browsePkg = pkgs.${namespace}.browse;
+  browsePkg = pkgs.sgiath.browse;
   host = "browse.sgiath.dev";
   relayPort = 19988;
   mcpPort = 19989;

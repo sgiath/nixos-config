@@ -4,7 +4,6 @@
   pkgs,
   osConfig,
   apiKeyWrapper,
-  namespace,
   ...
 }:
 let
@@ -84,9 +83,8 @@ in
 
     package = lib.mkOption {
       type = lib.types.package;
-      default =
-        if cfg.channel == "nightly" then pkgs.${namespace}.t3code-nightly else pkgs.llm-agents.t3code;
-      defaultText = lib.literalExpression "pkgs.llm-agents.t3code, or pkgs.${namespace}.t3code-nightly on the nightly channel";
+      default = if cfg.channel == "nightly" then pkgs.sgiath.t3code-nightly else pkgs.llm-agents.t3code;
+      defaultText = lib.literalExpression "pkgs.llm-agents.t3code, or pkgs.sgiath.t3code-nightly on the nightly channel";
       description = "T3 Code CLI package providing the `t3` binary.";
     };
 
@@ -94,10 +92,10 @@ in
       type = lib.types.package;
       default =
         if cfg.channel == "nightly" then
-          pkgs.${namespace}.t3code-nightly-desktop
+          pkgs.sgiath.t3code-nightly-desktop
         else
           pkgs.llm-agents.t3code-desktop;
-      defaultText = lib.literalExpression "pkgs.llm-agents.t3code-desktop, or pkgs.${namespace}.t3code-nightly-desktop on the nightly channel";
+      defaultText = lib.literalExpression "pkgs.llm-agents.t3code-desktop, or pkgs.sgiath.t3code-nightly-desktop on the nightly channel";
       description = "T3 Code desktop app, installed with the desktop role.";
     };
 
@@ -147,7 +145,7 @@ in
         targets = map (tool: {
           path = ".t3/tools/${tool.pname}/${tool.version}";
           source = "${tool}/${tool.pname}/${tool.version}";
-        }) pkgs.${namespace}.t3code-nightly-device-tools.tools;
+        }) pkgs.sgiath.t3code-nightly-device-tools.tools;
       in
       {
         home.file = lib.listToAttrs (map (t: lib.nameValuePair t.path { inherit (t) source; }) targets);

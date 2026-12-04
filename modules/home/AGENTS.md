@@ -2,7 +2,7 @@
 
 ## OVERVIEW
 
-Home Manager modules for user `sgiath`, split by role. Snowfall imports every `<dir>/default.nix` into every home; everything is gated by options, never by import selection. Only the top-level `default.nix` per directory is auto-discovered; subdirectories hold plain `*.nix` files imported explicitly by the parent.
+Home Manager modules for user `sgiath`, split by role. `modules/home/default.nix` imports every top-level module group into every home via `home-manager.sharedModules`; everything is gated by options, never by import selection. Each group's `default.nix` imports its sibling files explicitly.
 
 ## WHERE TO LOOK
 
@@ -41,7 +41,7 @@ Themes referenced by `desktop/stylix.nix` live in `themes/` at the repo root.
   a normalizer; follow "Adding an agent harness" in the root `README.md`. The daily `agent-archive-discover` check
   reports stores that were missed.
 - `programs/blender.nix` is enabled per host (Ceres), not by the desktop role, because of its closure size. With agents enabled it wraps Blender to load the Blender Lab MCP add-on (`bl_ext.system.mcp`, localhost:9876, `--online-mode`) and registers the `blender` MCP server.
-- `agents/t3code.nix` owns the T3 Code CLI, optional desktop package, and user service. The server binds the host's Nebula address (never a wildcard) and apps connect to it directly over plain http. Hosts use the stable channel by default. `services.t3code.channel = "nightly"` (set per host in `homes/`; no host sets it today) swaps both CLI and desktop app from llm-agents to the prebuilt upstream nightlies in `packages/t3code-nightly{,-desktop}`, and links `packages/t3code-nightly-device-tools` into `~/.t3/tools` (an activation step first deletes a copy T3 npm-installed there itself, which would block the link); nightly and stable share `~/.t3`. Keep hosts the desktop reaches on the same channel: its SSH environments reuse the remote user service's server, and a client with a newer orchestration protocol than the server treats the server as outdated. Earlier stable and nightly desktop builds used different Secret Service keys for `~/.t3/userdata/connection-catalog.json` (saved environments). Check that the new build can decrypt the catalog when changing channels; if it cannot, preserve the catalog and migrate its encryption to the new build's key, or re-add the environments (Chromium `v11`: PBKDF2-SHA1 of the keyring password, salt `saltysalt`, 1 iteration, AES-128-CBC, IV of 16 spaces).
+- `agents/t3code.nix` owns the T3 Code CLI, optional desktop package, and user service. The server binds the host's Nebula address (never a wildcard) and apps connect to it directly over plain http. Hosts use the stable channel by default. `services.t3code.channel = "nightly"` (set per host in `systems/<host>/home/`) swaps both CLI and desktop app from llm-agents to the prebuilt upstream nightlies in `packages/t3code-nightly{,-desktop}`, and links `packages/t3code-nightly-device-tools` into `~/.t3/tools` (an activation step first deletes a copy T3 npm-installed there itself, which would block the link); nightly and stable share `~/.t3`. Keep hosts the desktop reaches on the same channel: its SSH environments reuse the remote user service's server, and a client with a newer orchestration protocol than the server treats the server as outdated. Earlier stable and nightly desktop builds used different Secret Service keys for `~/.t3/userdata/connection-catalog.json` (saved environments). Check that the new build can decrypt the catalog when changing channels; if it cannot, preserve the catalog and migrate its encryption to the new build's key, or re-add the environments (Chromium `v11`: PBKDF2-SHA1 of the keyring password, salt `saltysalt`, 1 iteration, AES-128-CBC, IV of 16 spaces).
 - T3 Code operations. Before debugging a connection, check these first:
   - Endpoints: each agent machine runs its own server as the user service at `http://<host>.nebula.internal:3773`, paired per app and per linked environment with T3's own credentials. Adding a host means a Nebula peer and `services.t3code.enable` in its home.
   - Linked environments: upstream refuses plain-http links outside loopback and Tailscale. The nightly carries `packages/t3code-nightly/trusted-networks.patch`, and the module sets `T3CODE_TRUSTED_NETWORKS` (Nebula CIDRs and the exact peer names pinned in `/etc/hosts`) on the service and in shells, so links between hosts use the plain-http Nebula URLs. Use the `.nebula.internal` names over http, never `.nebula.sgiath.dev`: Chromium (the desktop app) and iOS force https on every `.dev` name, so the app fails with "Transport error"; Node on the servers does not, so links made with the `.dev` names also work. The stable channel lacks the patch.
@@ -53,8 +53,7 @@ Themes referenced by `desktop/stylix.nix` live in `themes/` at the repo root.
 
 ## ANTI-PATTERNS
 
-- Do not add a `default.nix` inside a subdirectory; Snowfall would import it as its own module.
-- Do not reference `pkgs` in a `<dir>/default.nix`; Snowfall substitutes its channel `pkgs` there (no Stylix overlays). Bodies live in `role.nix`/`base.nix`/feature files.
+- Do not gate behavior by import selection; import shared modules from `modules/home/default.nix` and gate with `lib.mkIf`.
 - Do not put host-specific NixOS services here; use `systems/` or `modules/nixos`.
 - Do not move role-wide app enables into individual host homes without a reason.
 - Do not duplicate rules from `agents/AGENTS.md`; that file governs agent skills/configs.

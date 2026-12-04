@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  namespace,
   ...
 }:
 # In-repo Quickshell shell (`qs -c sgiath`). QML lives in ./quickshell; colors,
@@ -37,7 +36,7 @@ let
 
   # packages/quickshell: nixpkgs quickshell wrapped with QtMultimedia for the
   # video wallpaper.
-  quickshell = pkgs.${namespace}.quickshell;
+  quickshell = pkgs.sgiath.quickshell;
 
   # `sgiath-usage`, polled by quickshell/usage/UsageService.qml; its tests run
   # as part of the build.

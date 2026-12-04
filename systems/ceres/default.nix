@@ -11,6 +11,8 @@
 
   networking.hostName = "ceres";
 
+  home-manager.users.sgiath.imports = [ ./home ];
+
   sgiath = {
     enable = true;
 
@@ -63,7 +65,7 @@
   # Build-signing key for closures pushed to the servers; the public half is
   # secrets/ceres-cache.pub.
   sops.secrets.nix-signing-key = {
-    sopsFile = ../../../secrets/ceres-signing.yaml;
+    sopsFile = ../../secrets/ceres-signing.yaml;
     key = "nix-signing-key";
     mode = "0400";
     restartUnits = [ "nix-daemon.service" ];
@@ -76,11 +78,11 @@
   # 01a1eb4d-8970-14ea-b5f3-a67ac54426e9, signed by their WARP device CA).
   sops.secrets = {
     crazyegg_warp_client_certificate = {
-      sopsFile = ../../../secrets/ceres.yaml;
+      sopsFile = ../../secrets/ceres.yaml;
       restartUnits = [ "cloudflare-warp.service" ];
     };
     crazyegg_warp_client_key = {
-      sopsFile = ../../../secrets/ceres.yaml;
+      sopsFile = ../../secrets/ceres.yaml;
       restartUnits = [ "cloudflare-warp.service" ];
     };
   };

@@ -36,8 +36,8 @@ let
 in
 {
   sops.secrets = {
-    restic_offsite_password.sopsFile = ../../../secrets/ceres.yaml;
-    restic_offsite_ssh_key.sopsFile = ../../../secrets/ceres.yaml;
+    restic_offsite_password.sopsFile = ../../secrets/ceres.yaml;
+    restic_offsite_ssh_key.sopsFile = ../../secrets/ceres.yaml;
   };
 
   services.restic.backups.offsite-prune = {

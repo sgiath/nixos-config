@@ -2,7 +2,6 @@
   config,
   lib,
   pkgs,
-  namespace,
   ...
 }:
 let
@@ -31,7 +30,7 @@ let
     text = ''
       CREDS_FILE=${lib.escapeShellArg config.sops.secrets.hermes-bird-env.path}
       SCRAPER_DIR=${lib.escapeShellArg "${stateDir}/workspace/twitter-scraper"}
-      BIRD_BIN=${lib.getExe pkgs.${namespace}.bird}
+      BIRD_BIN=${lib.getExe pkgs.sgiath.bird}
     ''
     + builtins.readFile ./hermes-bird-vesta.sh;
   };
@@ -139,7 +138,7 @@ in
             # whisper-cpp-vulkan
             yt-dlp
             jq
-            pkgs.${namespace}.bird
+            pkgs.sgiath.bird
             birdVesta
           ];
 

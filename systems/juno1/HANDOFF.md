@@ -9,10 +9,10 @@ but never built or booted on real hardware.
 | What | Where |
 | --- | --- |
 | Branch | `feat/juno-dgx-spark` (worktree `~/nixos.feat-juno-dgx-spark`); not merged, not pushed. Merge to master first (`wt merge`), or rebase if master moved. |
-| Host config | `systems/aarch64-linux/juno1/{default,hardware,disko}.nix` |
-| Home config | `homes/aarch64-linux/sgiath@juno1/default.nix` (empty; roles come from NixOS) |
+| Host config | `systems/juno1/{default,hardware,disko}.nix` (registered in `flake.nix` `nixosConfigurations`) |
+| Home config | None needed; NixOS `sgiath.enable` pushes `roles.terminal` |
 | Platform module | `modules/nixos/hardware/dgx-spark.nix` behind `sgiath.hardware.dgx-spark.enable` |
-| Upstream module | flake input `dgx-spark` = `github:graham33/nixos-dgx-spark` (locked 2026-08-25, `43fff730`), wired in `systems.modules.nixos`; nixpkgs/disko follow ours |
+| Upstream module | flake input `dgx-spark` = `github:graham33/nixos-dgx-spark` (locked 2026-08-25, `43fff730`), wired in `externalNixosModules` in `flake.nix`; nixpkgs/disko follow ours |
 | Deploy from Ceres | `update --juno1` (`packages/update/default.nix`, `deployJuno`) |
 | LAN identity | `192.168.1.11` / `fd39:f21:ea9::11`, `juno1.sgiath` in `modules/nixos/common/networking.nix` |
 
@@ -67,7 +67,7 @@ toplevel on Ceres - the NVIDIA kernel is not in any cache for our nixpkgs pin.
 # network: DHCP should be up; otherwise `ip a`, `nmcli`
 git clone https://github.com/sgiath/nixos-config ~/nixos && cd ~/nixos
 
-# verify assumptions 1 and 2, edit systems/aarch64-linux/juno1/{hardware,disko}.nix if needed, git add -A
+# verify assumptions 1 and 2, edit systems/juno1/{hardware,disko}.nix if needed, git add -A
 
 sudo disko --mode destroy,format,mount --yes-wipe-all-disks --flake .#juno1
 sudo nixos-install --flake .#juno1 --no-root-passwd     # builds the NVIDIA kernel: long
@@ -117,7 +117,7 @@ Spark over SSH with `--no-reexec`).
 
 ## Adding juno2..4
 
-Copy `systems/aarch64-linux/juno1/` and `homes/aarch64-linux/sgiath@juno1/`,
+Copy `systems/juno1/`, add `juno<N>` to `nixosConfigurations` in `flake.nix`,
 change hostname, `192.168.1.1<N>` / `fd39:f21:ea9::1<N>`, add the hosts entry
 in `common/networking.nix`, sign a Nebula cert (`scripts/nebula-sign.sh juno<N>
 10.42.0.1<N> fd51:da00:4788::1<N> compute` and add the peer in `common/nebula.nix`), and repeat the

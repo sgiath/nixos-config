@@ -3,6 +3,8 @@
 
   networking.hostName = "pallas";
 
+  home-manager.users.sgiath.imports = [ ./home ];
+
   sgiath = {
     enable = true;
 

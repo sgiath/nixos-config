@@ -2,11 +2,10 @@
   config,
   lib,
   pkgs,
-  namespace,
   ...
 }:
 let
-  hokum = pkgs.${namespace}.hokum;
+  hokum = pkgs.sgiath.hokum;
 
   # Hokum saves its settings window and `hokum dnd` into config.kdl by
   # replacing the file, so the file belongs to Hokum: seeded once, never
