@@ -99,7 +99,7 @@
     };
 
     hex = {
-      url = "github:anomalyco/hex/v3.5.2";
+      url = "github:anomalyco/hex/v3.6.1";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
