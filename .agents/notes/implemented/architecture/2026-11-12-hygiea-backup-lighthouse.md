@@ -8,7 +8,7 @@ Vesta is the home server, the only Nebula lighthouse and relay, the only Pi-hole
 
 ## Decision
 
-Hygiea is an Oracle Cloud Always Free `VM.Standard.A1.Flex` (1 OCPU, 6 GB, 200 GB boot volume) in Frankfurt, chosen in the [research note](../../../research/2026-11-12-free-vps-nebula-lighthouse.md); Frankfurt stays close to the fixed end of every relayed connection. `systems/aarch64-linux/hygiea/` runs NixOS without the `sgiath.enable` baseline, installed with nixos-anywhere (`INSTALL.md`).
+Hygiea is an Oracle Cloud Always Free `VM.Standard.A1.Flex` (1 OCPU, 6 GB, 200 GB boot volume) in Frankfurt, chosen in the [research note](../../../research/2026-11-12-free-vps-nebula-lighthouse.md); Frankfurt stays close to the fixed end of every relayed connection. `systems/hygiea/` runs NixOS without the `sgiath.enable` baseline, installed with nixos-anywhere (`INSTALL.md`).
 
 - **Untrusted peer.** It is a lighthouse and relay through the `lighthouse` field of [the peers table](2026-11-12-nebula-untrusted-peers.md), but no host admits its connections except ICMP. Its secrets live only in `secrets/hygiea.yaml`; it cannot decrypt the shared `nebula.yaml` (`sgiath.nebula.secretsFile`).
 - **Second Pi-hole.** `services/pi-hole.nix` no longer needs the server role; its nginx UI does. Hygiea answers DNS on the overlay only and carries the peer and overlay-service records but no vhost records, so public names come consistently from upstream. Hosts list `sgiath.nebula.resolvers` (Vesta, Hygiea) before `1.1.1.1`; the phone config lists both. Trusting Hygiea's DNS answers is a separate, accepted boundary from Nebula admission.

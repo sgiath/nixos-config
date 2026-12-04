@@ -41,7 +41,14 @@ writeShellApplication {
         --iso) iso="$2"; shift ;;
         -h | --help) usage; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
-        *) dev="$1" ;;
+        *)
+          if [[ -n "$dev" ]]; then
+            echo "Unexpected argument: $1" >&2
+            usage >&2
+            exit 2
+          fi
+          dev="$1"
+          ;;
       esac
       shift
     done
@@ -60,7 +67,7 @@ writeShellApplication {
 
     if [[ -z "$iso" ]]; then
       echo "==> Building the live ISO"
-      out=$(nix build --no-link --print-out-paths "$HOME/nixos#live-iso")
+      out=$(nix build --no-link --print-out-paths "$HOME/nixos#packages.x86_64-linux.live-iso")
       iso=$(echo "$out"/iso/*.iso)
     fi
     [[ -f "$iso" ]] || { echo "ERROR: ISO not found: $iso" >&2; exit 1; }

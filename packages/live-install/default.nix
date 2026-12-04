@@ -40,7 +40,14 @@ writeShellApplication {
         --keep-disks) keep_disks=true ;;
         -h | --help) usage; exit 0 ;;
         -*) echo "Unknown option: $1" >&2; usage >&2; exit 2 ;;
-        *) host="$1" ;;
+        *)
+          if [[ -n "$host" ]]; then
+            echo "Unexpected argument: $1" >&2
+            usage >&2
+            exit 2
+          fi
+          host="$1"
+          ;;
       esac
       shift
     done
