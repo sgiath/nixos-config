@@ -6,15 +6,105 @@
   ...
 }:
 let
-  cinnyUrl = "https://chat.sgiath.dev/";
+  cinnyOrigin = "https://chat.sgiath.dev";
+  cinnyUrl = "${cinnyOrigin}/";
   cinnyAppClass = "chrome-chat.sgiath.dev__-Default";
+  cinnyNativeHostName = "dev.sgiath.cinny_open";
+  cinnyOpenEventName = "cinny-open-external";
+  # Public RSA SPKI key (private key discarded) solely to pin the unpacked
+  # extension ID so the profile's NativeMessagingHosts manifest only allows it.
+  cinnyExtensionKey = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtnlCCPxC90mo7ZGZngwmB9xl9ANbMWE0AF0XRpvW5Nbn1Bho/d0QK+BVDD0TPAcSpoaXDTcUqtLZbCmcl81mF31Lp95Dc4msnjGUaiDU+WQf3kt3uKN9wb40BSFWN+oX20ToAylmnEet5sVkqZ4aZqKsPV7veXW3Sv6zj/slpRdou/lfwT3mBId/d4usKnyLpYK8basoRSMYR3f+pimZQXQOmCB4fe2KmMX+PbSW6/rVDbRSDelJF1GAj0sBMSrazx3F2omdDqfMHqQg9qA4jX8Agc5NBLGAtnHuk9jjy3scJ8Gqrmg3BskRJMKrQ9Izj7JCUTSf2oBqZUw8LmF58wIDAQAB";
+  cinnyExtensionId = "cmlhhaiggfcjdoblookcihccmaehfknn";
+
+  # Native messaging host for the dedicated Cinny profile; unit tests run in
+  # the build. Launches `gio open` in a transient app.slice unit so the system
+  # browser gets the clean graphical session env, reports real launch failures,
+  # and never shares cinny.service's cgroup.
+  cinnyOpenExternal = pkgs.runCommandLocal "cinny-open-external" { } ''
+    PYTHONDONTWRITEBYTECODE=1 ${lib.getExe pkgs.python3} -I -m unittest discover \
+      -s ${./cinny} -t ${./cinny}
+    install -Dm755 ${./cinny/open_external.py} $out/bin/cinny-open-external
+    sed -i '1c#!${lib.getExe pkgs.python3} -I' $out/bin/cinny-open-external
+    substituteInPlace $out/bin/cinny-open-external \
+      --replace-fail '@systemdRun@' ${lib.escapeShellArg (lib.getExe' pkgs.systemd "systemd-run")} \
+      --replace-fail '@gio@' ${lib.escapeShellArg (lib.getExe' pkgs.glib.bin "gio")}
+  '';
+
+  cinnyExtensionManifest = (pkgs.formats.json { }).generate "cinny-open-external-manifest.json" {
+    manifest_version = 3;
+    name = "Cinny External Link Opener";
+    version = "1.0.0";
+    description = "Open external links from Cinny in the default browser";
+    key = cinnyExtensionKey;
+    permissions = [
+      "nativeMessaging"
+      "storage"
+      "tabs"
+      "webNavigation"
+    ];
+    background.service_worker = "background.js";
+    content_scripts = [
+      {
+        matches = [ "${cinnyOrigin}/*" ];
+        js = [ "page_hook.js" ];
+        run_at = "document_start";
+        world = "MAIN";
+      }
+      {
+        matches = [ "${cinnyOrigin}/*" ];
+        js = [
+          "url_policy.js"
+          "content.js"
+        ];
+        run_at = "document_start";
+        world = "ISOLATED";
+      }
+    ];
+  };
+
+  cinnyOpenExternalExtension = pkgs.runCommandLocal "cinny-open-external-extension" { } ''
+    mkdir -p $out
+    cp ${cinnyExtensionManifest} $out/manifest.json
+    cp ${./cinny/extension/url_policy.js} $out/url_policy.js
+    cp ${./cinny/extension/page_hook.js} $out/page_hook.js
+    cp ${./cinny/extension/content.js} $out/content.js
+    cp ${./cinny/extension/background.js} $out/background.js
+    substituteInPlace $out/url_policy.js \
+      --replace-fail '@cinnyOrigin@' ${lib.escapeShellArg cinnyOrigin}
+    substituteInPlace $out/page_hook.js \
+      --replace-fail '@cinnyOrigin@' ${lib.escapeShellArg cinnyOrigin} \
+      --replace-fail '@openEventName@' ${lib.escapeShellArg cinnyOpenEventName}
+    substituteInPlace $out/content.js \
+      --replace-fail '@openEventName@' ${lib.escapeShellArg cinnyOpenEventName}
+    substituteInPlace $out/background.js \
+      --replace-fail '@nativeHostName@' ${lib.escapeShellArg cinnyNativeHostName}
+  '';
+
+  cinnyNativeHostManifestJson = (pkgs.formats.json { }).generate "${cinnyNativeHostName}.json" {
+    name = cinnyNativeHostName;
+    description = "Open external links from Cinny in the default browser";
+    path = "${cinnyOpenExternal}/bin/cinny-open-external";
+    type = "stdio";
+    allowed_origins = [ "chrome-extension://${cinnyExtensionId}/" ];
+  };
+
+  cinnyNativeHostManifest = pkgs.runCommandLocal "${cinnyNativeHostName}.json" { } ''
+    cp ${cinnyNativeHostManifestJson} $out
+    PYTHONDONTWRITEBYTECODE=1 \
+      CINNY_EXTENSION_DIR=${cinnyOpenExternalExtension} \
+      CINNY_NATIVE_MANIFEST=$out \
+      ${lib.getExe pkgs.python3} -I -m unittest discover \
+      -s ${./cinny} -t ${./cinny} -k BuiltManifestContractTest
+  '';
+
   # Dedicated Chromium profile + app mode so Cinny stays isolated from the main
   # browser profile, keeps its own E2EE store, and avoids cinny-desktop's
   # WebKitGTK bugs (clipboard image paste, drag-and-drop, MatrixRTC).
-  # Without --class, the app window gets the URL-derived app_id (cinnyAppClass)
-  # while external links open as regular chromium-browser windows instead of
-  # landing in workspace 10. Single-instance focus prevents opening a second
-  # Cinny window against the same IndexedDB crypto store.
+  # Without --class, the app window gets the URL-derived app_id (cinnyAppClass).
+  # The bundled extension + profile-local native host forward external HTTP(S)
+  # links to `gio open` so they open in the default browser instead of this
+  # profile. Single-instance focus prevents opening a second Cinny window
+  # against the same IndexedDB crypto store.
   cinnyApp =
     pkgs.runCommand "cinny"
       {
@@ -41,6 +131,7 @@ let
         chromium_args=(
           --user-data-dir="$profile_dir"
           --webrtc-ip-handling-policy=default_public_and_private_interfaces
+          --load-extension=${lib.escapeShellArg "${cinnyOpenExternalExtension}"}
           --app=${lib.escapeShellArg cinnyUrl}
         )
 
@@ -129,8 +220,9 @@ let
           exec "$chromium" "''${chromium_args[@]}" "$@"
         fi
 
-        # External-link window kept the profile alive after Cinny closed: send one
-        # IPC reopen while holding the non-blocking lock until the window maps.
+        # An auxiliary window (e.g. DevTools or auth popup) kept the profile alive
+        # after Cinny closed: send one IPC reopen while holding the non-blocking
+        # lock until the window maps.
         "$chromium" "''${chromium_args[@]}" "$@" 9>&- &
         child=$!
         mapped=0
@@ -183,6 +275,9 @@ in
       gajim
       fluffychat
     ]);
+
+    xdg.dataFile."cinny-browser/NativeMessagingHosts/${cinnyNativeHostName}.json".source =
+      cinnyNativeHostManifest;
 
     xdg.desktopEntries.cinny = {
       name = "Cinny";
