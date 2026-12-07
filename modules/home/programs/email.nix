@@ -27,6 +27,8 @@ in
       packages = with pkgs; [
         aspellEnv
         protonmail-desktop
+        protonmail-bridge
+        sgiath.proton-cal
         proton-vpn
         proton-pass
         protonPassCli
@@ -69,12 +71,14 @@ in
       imap = {
         host = "127.0.0.1";
         port = 1143;
+        authentication = "plain";
         tls.enable = true;
         tls.useStartTls = true;
       };
       smtp = {
         host = "127.0.0.1";
         port = 1025;
+        authentication = "plain";
         tls.enable = true;
         tls.useStartTls = true;
       };
@@ -99,6 +103,36 @@ in
           pgp-attach-key = true;
         };
       };
+      himalaya = {
+        enable = true;
+        # Himalaya 2.2 has only rustls, which rejects Bridge's self-signed certificate
+        # (CaUsedAsEndEntity). Bridge listens on loopback only, so talk to it without
+        # STARTTLS. Drop this when Bridge serves a leaf certificate or Himalaya gains
+        # native-tls.
+        settings = {
+          imap.starttls = false;
+          smtp.starttls = false;
+        };
+      };
+    };
+
+    # Scriptable mail client for agents (the travel assistant reads travel@sgiath.dev).
+    programs.himalaya.enable = true;
+
+    # Headless Bridge on 127.0.0.1:1143/1025 for himalaya. It shares one vault with
+    # the GUI (`protonmail-bridge --cli` for login), and only one can run at a time:
+    # stop this service first. Keys live in the Secret Service (pass-secret-service).
+    systemd.user.services.protonmail-bridge = {
+      Unit = {
+        Description = "Proton Mail Bridge";
+        After = [ "dbus.socket" ];
+      };
+      Service = {
+        ExecStart = "${lib.getExe pkgs.protonmail-bridge} --noninteractive";
+        Restart = "on-failure";
+        RestartSec = 10;
+      };
+      Install.WantedBy = [ "default.target" ];
     };
 
     # Launch once per graphical session, never during Home Manager activation.
