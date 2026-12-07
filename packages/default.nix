@@ -14,6 +14,7 @@ pkgs: {
   katrain = pkgs.callPackage ./katrain { };
   live-install = pkgs.callPackage ./live-install { };
   nak = pkgs.callPackage ./nak { };
+  proton-cal = pkgs.callPackage ./proton-cal { };
   nebula-jetkvm = pkgs.callPackage ./nebula-jetkvm { };
   quickshell = pkgs.callPackage ./quickshell { };
   relay-tester = pkgs.callPackage ./relay-tester { };
