@@ -32,7 +32,7 @@
       inputs.hyprland.follows = "hyprland";
     };
 
-    noctalia.url = "github:noctalia-dev/noctalia/v5.6.0";
+    noctalia.url = "github:noctalia-dev/noctalia/v5.7.0";
 
     btc-clients = {
       url = "github:emmanuelrosa/btc-clients-nix";
@@ -77,12 +77,12 @@
     };
 
     worktrunk = {
-      url = "github:max-sixty/worktrunk/v0.83.0";
+      url = "github:max-sixty/worktrunk/v0.84.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     hex = {
-      url = "github:anomalyco/hex/v3.6.1";
+      url = "github:anomalyco/hex/v3.7.0";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
@@ -115,7 +115,7 @@
     };
 
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v0.23.6";
+      url = "github:NousResearch/hermes-agent/v1.0.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
