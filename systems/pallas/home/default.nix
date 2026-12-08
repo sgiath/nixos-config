@@ -6,7 +6,10 @@
   };
 
   sgiath.work = {
-    crazyegg.enable = true;
+    crazyegg = {
+      enable = true;
+      warp.enable = true;
+    };
     remote.enable = true;
   };
 
