@@ -102,27 +102,12 @@ stdenv.mkDerivation (finalAttrs: {
 
   # Plain-http links to an encrypted overlay such as Nebula, which upstream
   # only allows for Tailscale; see UPSTREAM-WORKAROUNDS.md#t3code-nightly-trusted-networks.
-  # Upstream code-splits the SEA CLI into content-hashed chunks, so locate the
-  # single chunk defining peerOrigin and patch it directly with zero fuzz.
+  # Upstream code-splits and minifies the SEA CLI into content-hashed chunks,
+  # so locate the single chunk defining peerOrigin, wrap its tailnet guard, and
+  # syntax-check the patched module before repacking.
   postPatch = ''
-    peerOriginFiles=()
-    peerOriginMatches=0
-    for asset in sea/assets/*.mjs; do
-      rc=0
-      count=$(grep -Fxc 'const peerOrigin = (url) => {' "$asset") || rc=$?
-      if (( rc > 1 )); then
-        exit "$rc"
-      fi
-      if (( count > 0 )); then
-        peerOriginFiles+=("$asset")
-        peerOriginMatches=$((peerOriginMatches + count))
-      fi
-    done
-    if (( ''${#peerOriginFiles[@]} != 1 || peerOriginMatches != 1 )); then
-      echo "ERROR: expected 1 peerOrigin definition across sea/assets/*.mjs, found $peerOriginMatches in ''${#peerOriginFiles[@]} file(s): ''${peerOriginFiles[*]}" >&2
-      exit 1
-    fi
-    patch --batch --forward --no-backup-if-mismatch -F 0 "''${peerOriginFiles[0]}" < ${./trusted-networks.patch}
+    patchedAsset="$(python3 -I ${./patch-trusted-networks.py} sea/assets)"
+    node --check "$patchedAsset"
   '';
 
   dontConfigure = true;
