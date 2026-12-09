@@ -6,18 +6,18 @@
 }:
 
 let
-  version = "0.3.1";
+  version = "0.4.0";
 
   # Upstream publishes static musl binaries only to npm; the GitHub release
   # carries just the extension and the Node launcher.
   targets = {
     x86_64-linux = {
       target = "linux-x64-musl";
-      hash = "sha256-3sDA1sdvlwLUBiG41+MkECqg60dCA0nypnCUNWo2vxg=";
+      hash = "sha256-PW9kq7VDnIiq/Rt7Nh0gkJXAuCsvGXhmI77CSoMS6gM=";
     };
     aarch64-linux = {
       target = "linux-arm64-musl";
-      hash = "sha256-/h9/bau/J7Bi1OjZqwA/Ce5ugnorr/37K7PSq1H+OSA=";
+      hash = "sha256-AklUF+naSye59J3I29Hq5KMkbuHEsl7MnaL4LzRkyaM=";
     };
   };
 
