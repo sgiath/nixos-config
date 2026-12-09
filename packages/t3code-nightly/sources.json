@@ -1,14 +1,14 @@
 {
-  "version": "0.1.16-nightly.20261208.5927",
+  "version": "0.1.16-nightly.20261209.5980",
   "headlessShellVersion": "158.0.8127.88",
   "x86_64-linux": {
-    "cli": "sha256-WdFEzN/NeONU+FotXosphFW6Q6s1RiPxhN3Wwb9Zguw=",
-    "appimage": "sha512-d3ditjAD5FhMUiDanmsWu/Om4JZDwdG1s3EE8AH7fdOFcjq+a9obT6wOZBxM1unPqzn6voK8lIlchqtMGhZQKA==",
+    "cli": "sha256-cBSJF5k7BIz582zbSqomApWPwqpzgzrWp9uNmqI+6NE=",
+    "appimage": "sha512-8Mrg0JQUGrGTmLJ55SVzoQA2euiMYAYHezmphU908n9iFmFWYSMluRE6EiQIHyCDLZ+0gS2fPjfK/z50P3KKvg==",
     "headlessShell": "sha256-Y0ATM8xYdkW/rup/DJCVizJ9JJJR4jlUpH8wESyiPVs="
   },
   "aarch64-linux": {
-    "cli": "sha256-E4W+LM4/2vn/uBDPWJ5hJZ3PIkRRzqbj96xF+yqkLsk=",
-    "appimage": "sha512-aAfL79Sme7YnKlB6xtNAomh4CJ0XxyxnHk2c3WXFL2VpR9bfJqt5OqJvues6+y9Eb2+H7QUKthOZhibW9vfm+A==",
+    "cli": "sha256-uUb6ApvTV3rJJ88iFdv2YaEK6RfjEa+EPgRhU7pOqDo=",
+    "appimage": "sha512-YDAj2/cKhngoA3D2KnkHtHIs9ldHuu6u9/g0MhitT7qw9fIxPHRpedNGAu+u+zVdyzypdZfs5B3JtQymh3MDaQ==",
     "headlessShell": "sha256-n4m372V05Lv23dqfF/H6tWJuk9b32FJlMjLQ01VN+XU="
   }
 }
