@@ -27,7 +27,8 @@ let
   '';
 
   # Deploys a toplevel that validation built on Ceres to a host that trusts
-  # Ceres's signing key.
+  # Ceres's signing key. The host fetches what its substituters have itself
+  # and receives only the rest from Ceres.
   deploySigned = writeShellScript "deploy-signed" ''
     set -euo pipefail
     toplevel=$1
@@ -37,7 +38,7 @@ let
     sudo nix store sign --recursive --key-file /run/secrets/nix-signing-key "$toplevel"
     NIX_SSHOPTS="''${NIX_SSHOPTS:+$NIX_SSHOPTS }-o IdentityAgent=$SSH_AUTH_SOCK" \
       nixos-rebuild switch --sudo --no-reexec --store-path "$toplevel" \
-      --target-host "sgiath@$address"
+      --target-host "sgiath@$address" --use-substitutes
   '';
 in
 writeShellScriptBin "update" ''
