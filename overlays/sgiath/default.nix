@@ -40,6 +40,22 @@ in
     else
       prev.opentelemetry-collector-contrib;
 
+  # warp-taskbar opens captive portals in WebKitGTK, which needs GIO's TLS
+  # backend; nixpkgs wraps it without glib-networking, so every portal page
+  # fails with "TLS support is not available". Applies until the upstream
+  # wrapper names glib-networking; see
+  # UPSTREAM-WORKAROUNDS.md#cloudflare-warp-taskbar-glib-networking.
+  cloudflare-warp =
+    if lib.hasInfix "glib-networking" prev.cloudflare-warp.postInstall then
+      prev.cloudflare-warp
+    else
+      prev.cloudflare-warp.overrideAttrs (old: {
+        postInstall = old.postInstall + ''
+          wrapProgram $out/bin/warp-taskbar \
+            --prefix GIO_EXTRA_MODULES : ${final.glib-networking}/lib/gio/modules
+        '';
+      });
+
   # Hermes' nix/pm-packages.nix applies patchelf#672 (written for 0.19) to
   # whatever patchelf nixpkgs selects, and it does not apply to 0.15.2, which
   # predates the bug the patch fixes. Below 0.18 the PM artifacts use the

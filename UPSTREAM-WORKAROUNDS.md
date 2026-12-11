@@ -125,6 +125,7 @@ Runtime checks in records are required future checks unless the record's
 | [`dgx-spark-tools-128bit-types`](#dgx-spark-tools-128bit-types) | compatibility | required | juno1 |
 | [`btc-clients-bisq-libz`](#btc-clients-bisq-libz) | temporary fix | required | desktop |
 | [`hermes-agent-node-patchelf`](#hermes-agent-node-patchelf) | temporary fix | required | vesta |
+| [`cloudflare-warp-taskbar-glib-networking`](#cloudflare-warp-taskbar-glib-networking) | temporary fix | required | pallas |
 | [`hermes-agent-home-mode`](#hermes-agent-home-mode) | compatibility | required | vesta |
 | [`snowfall-flake-utils-plus-deferred-config`](#snowfall-flake-utils-plus-deferred-config) | vendored fork | candidate | all |
 | [`ksa-unmerged-nixpkgs-package`](#ksa-unmerged-nixpkgs-package) | input fork | required | ceres |
@@ -332,6 +333,16 @@ Common runtime check for every ComfyUI record: `systemctl show comfyui.service -
 - **Validate:** `ceres`; runtime: 1024×1024 baseline and enhanced workflows with memory observation.
 
 ### Desktop and graphics
+
+#### `cloudflare-warp-taskbar-glib-networking`
+
+- **Where:** `overlays/sgiath/default.nix` (`cloudflare-warp`: appends a `wrapProgram $out/bin/warp-taskbar --prefix GIO_EXTRA_MODULES : <glib-networking>/lib/gio/modules` to `postInstall` while upstream's `postInstall` does not mention glib-networking; otherwise upstream's package). `services.cloudflare-warp.package` defaults to it; only Pallas enables WARP (`sgiath.work.crazyegg.warp.enable`).
+- **Why:** when WARP detects a captive portal, `warp-taskbar` opens it in its own WebKitGTK window (`[CaptivePortalWindow]` in the journal). libsoup needs a GIO TLS backend for HTTPS, and the taskbar's GIO had none: the session `GIO_EXTRA_MODULES` holds only gvfs and dconf, and the package closure has no glib-networking. Portal pages, which redirect to HTTPS, showed only "TLS support is not available", so the network could not be logged into.
+- **Upstream:** nixpkgs [`pkgs/by-name/cl/cloudflare-warp/package.nix`](https://github.com/NixOS/nixpkgs/blob/f4a03c008967841f2a0b3cb7c436fc6fc31671f6/pkgs/by-name/cl/cloudflare-warp/package.nix) wraps `warp-taskbar` with `LD_LIBRARY_PATH` only. No issue or PR searched.
+- **Selected pin:** root nixpkgs `f4a03c00`, `cloudflare-warp` 2026.8.2115.0 with WebKitGTK 2.54.3 and libsoup 3.8.1.
+- **Remove when:** the selected package puts glib-networking on the taskbar's GIO module path itself. The guard then returns upstream's package if its `postInstall` names glib-networking; delete the overlay attr.
+- **Validate:** `pallas`; `bin/warp-taskbar` of `.#nixosConfigurations.pallas.config.services.cloudflare-warp.package` prefixes glib-networking onto `GIO_EXTRA_MODULES`. Runtime: the running `warp-taskbar`'s `/proc/<pid>/environ` holds that path and `Gio.TlsBackend.get_default().supports_tls()` is true under its `GIO_EXTRA_MODULES`; on a captive network the portal window loads the login page.
+- **Exercised (2026-12-11):** before the change, the running taskbar's `GIO_EXTRA_MODULES` (gvfs, dconf) gave `supports_tls() == False` in PyGObject; adding glib-networking 2.90.0 gave `True`. The overridden package builds and its user unit's `ExecStart` is the new wrapper.
 
 #### `desktop-hyprland-mesa-abi`
 
