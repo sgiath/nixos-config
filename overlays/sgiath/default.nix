@@ -40,21 +40,48 @@ in
     else
       prev.opentelemetry-collector-contrib;
 
-  # warp-taskbar opens captive portals in WebKitGTK, which needs GIO's TLS
-  # backend; nixpkgs wraps it without glib-networking, so every portal page
-  # fails with "TLS support is not available". Applies until the upstream
-  # wrapper names glib-networking; see
+  # warp-taskbar opens captive portals in GTK3 + WebKitGTK, but nixpkgs wraps
+  # it with LD_LIBRARY_PATH only. Without glib-networking on GIO_EXTRA_MODULES,
+  # HTTPS portal pages fail with "TLS support is not available"; without
+  # gsettings-desktop-schemas on XDG_DATA_DIRS, GDK's Wayland backend returns
+  # -1.0 from gdk_screen_get_resolution() and WebKitGTK 2.54 computes a
+  # negative devicePixelRatio (-1/96), collapsing responsive portals into a
+  # 0 px column. Gated inside overrideAttrs on the Linux GUI variant so
+  # headless and Darwin builds stay untouched and warp-svc/warp-cli keep their
+  # upstream wrappers. See
   # UPSTREAM-WORKAROUNDS.md#cloudflare-warp-taskbar-glib-networking.
-  cloudflare-warp =
-    if lib.hasInfix "glib-networking" prev.cloudflare-warp.postInstall then
-      prev.cloudflare-warp
-    else
-      prev.cloudflare-warp.overrideAttrs (old: {
-        postInstall = old.postInstall + ''
-          wrapProgram $out/bin/warp-taskbar \
-            --prefix GIO_EXTRA_MODULES : ${final.glib-networking}/lib/gio/modules
-        '';
-      });
+  cloudflare-warp = prev.cloudflare-warp.overrideAttrs (
+    old:
+    let
+      postInstall = old.postInstall or "";
+      isLinuxGui = final.stdenv.hostPlatform.isLinux && lib.hasInfix "warp-taskbar" postInstall;
+      autoWrapGApps =
+        !(old.dontWrapGApps or false)
+        && lib.any (p: lib.getName p == "wrap-gapps-hook") (old.nativeBuildInputs or [ ]);
+      hasGlibNetworking =
+        lib.hasInfix "glib-networking" postInstall
+        || (autoWrapGApps && lib.any (p: lib.getName p == "glib-networking") (old.buildInputs or [ ]));
+      hasSchemas = lib.hasInfix "gsettings-desktop-schemas" postInstall || autoWrapGApps;
+      extraWrapArgs =
+        lib.optionals (!hasGlibNetworking) [
+          "--prefix"
+          "GIO_EXTRA_MODULES"
+          ":"
+          "${final.glib-networking}/lib/gio/modules"
+        ]
+        ++ lib.optionals (!hasSchemas) [
+          "--prefix"
+          "XDG_DATA_DIRS"
+          ":"
+          "${final.glib.getSchemaDataDirPath final.gsettings-desktop-schemas}:${final.glib.getSchemaDataDirPath final.gtk3}"
+        ];
+    in
+    lib.optionalAttrs (isLinuxGui && extraWrapArgs != [ ]) {
+      postInstall = postInstall + ''
+        wrapProgram $out/bin/warp-taskbar ${lib.escapeShellArgs extraWrapArgs}
+      '';
+    }
+  );
 
   # Hermes' nix/pm-packages.nix applies patchelf#672 (written for 0.19) to
   # whatever patchelf nixpkgs selects, and it does not apply to 0.15.2, which
