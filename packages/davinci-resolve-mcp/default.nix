@@ -7,12 +7,12 @@
   ffmpeg,
 }:
 let
-  version = "5.14.36";
+  version = "7.1.2";
   src = fetchFromGitHub {
     owner = "samuelgursky";
     repo = "davinci-resolve-mcp";
     tag = "v${version}";
-    hash = "sha256-8P3SbW81plOd+m+1dCxtmd6UOLpeO/q52PhnVObYePc=";
+    hash = "sha256-DfFzlLj13IIMFkRCf2LDgVLMy8ueRWElX9Ju2SV7LDw=";
   };
 
   # Resolve MCP's requirements.txt pins mcp <2 (server.py imports
