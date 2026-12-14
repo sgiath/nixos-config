@@ -77,17 +77,17 @@
     };
 
     worktrunk = {
-      url = "github:max-sixty/worktrunk/v0.84.0";
+      url = "github:max-sixty/worktrunk/v0.85.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
     hex = {
-      url = "github:anomalyco/hex/v3.7.0";
+      url = "github:anomalyco/hex/v3.8.1";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
 
-    comfyui.url = "github:utensils/comfyui-nix/v0.44.0";
+    comfyui.url = "github:utensils/comfyui-nix/v0.48.0";
 
     # NVIDIA DGX Spark (GB10, aarch64): NVIDIA 6.17 kernel, open driver, CUDA, ConnectX-7.
     dgx-spark = {
@@ -115,7 +115,7 @@
     };
 
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v1.0.0";
+      url = "github:NousResearch/hermes-agent/v1.0.3";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
