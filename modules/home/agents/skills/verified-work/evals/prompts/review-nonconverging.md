@@ -1,6 +1,6 @@
 You own a change that adds a weekly summary email. Its button opens a report prompt that an LLM
 writes for each customer. The request says "the report link must cover the same 30 days as the
-email." Your first diff was 380 lines. The user asked for up to five Sol review rounds on this
+email." Your first diff was 380 lines. The user asked for up to five review rounds on this
 change and has not been involved since.
 
 Round 1 returned CHANGES with one `should`: the model can write a prompt with no dates or with

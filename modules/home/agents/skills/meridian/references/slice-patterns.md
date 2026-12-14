@@ -41,7 +41,7 @@ Run all of these before pushing (and again after any fix):
 2. `MIX_ENV=test direnv exec . mix format --check-formatted`
 3. `direnv exec . scripts/credo_changed_files.sh $(git merge-base HEAD origin/main)` **and** `direnv exec . mix credo --strict <changed test files>` (`scripts/credo_changed_files.sh` skips `apps/*/test/**`; Credo's new-file config is `changed-files-advisory-new-files`, not `styleguide-new-files`). Fix ALL warnings, including allowed-to-fail `lint:changed-files`.
 4. Commit with GPG signing, then run `direnv exec . mix neo.test_discriminates` on every branch that edits `lib/` or `priv/`.
-5. Run an independent read-only Sol (`codex`, `gpt-6.2-sol`, `reasoningEffort: high`) review of the diff against `origin/main` before opening the MR; fix valid findings and re-run checks.
+5. Run an independent read-only review of the diff against `origin/main` before opening the MR; fix valid findings and re-run checks.
 
 ## GitLab MR publication, reviewers, and drive-to-merge
 

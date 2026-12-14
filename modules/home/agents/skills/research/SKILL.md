@@ -1,7 +1,14 @@
 ---
 name: research
-description: "Use when asked to research a question and save a source-cited repository note."
+disable-model-invocation: true
+description: "Manual only: invoke /research or explicitly ask to research a question and save a source-cited repository note. Never auto-trigger for routine lookups or delegated triage subagents."
 ---
+
+# Research a question and save a source-cited note
+
+Run ONLY when the user invokes `/research` or explicitly asks to research a question and save a source-cited
+repository note. Never select this skill automatically for routine lookups or delegated triage subagents. Preserve
+`disable-model-invocation: true` in this skill's frontmatter when maintaining it.
 
 For research that is a step in a larger implementation/investigation, use skill://verified-work's existing gates
 and handoff record. Save the note requested here without turning a hypothesis into a verified diagnosis or starting
@@ -12,13 +19,12 @@ Split independent research angles between subagents when useful; keep a narrow l
 
 Use fresh context, not forked context, unless the user explicitly asks otherwise. Delegated researchers should inspect sources directly instead of relying on the main conversation history.
 
-Apply skill://verified-work's model routing to research, always using each provider's native harness: the current thread gathers short evidence itself; use Sol
-(Codex, `gpt-6.2-sol`) for long or brute-force evidence gathering, throwaway proofs, and independent research angles
-that can run in parallel; use Fable 5.2 (Claude Code, `claude-fable-5-2`, `high`) or Astra (Codex, `gpt-6.2-astra`, `high`) for plan and architecture consultation, and Gemini 4 Neon (Antigravity, `gemini-4-neon`) or Opus 5.5 (Claude Code, `claude-opus-5-5`) for production-design judgments when
-those are requested. Preserve the research-only scope.
-In T3, discover models through `orchestrator_capabilities` and use native subagents where supported or `delegate_task`
-for cross-provider/T3-owned work. Supply the question, source pointers and output contract explicitly. Retain async
-task IDs and yield for completion notifications; do not create separate top-level threads to obtain fresh context.
+Follow skill://verified-work's delegation guidance: gather short evidence directly in the current thread, and
+delegate long-running or parallel independent research angles to fresh subagents. Preserve the research-only scope.
+In T3, use native subagents where supported, or `delegate_task` when cross-provider delegation or explicit settings
+are requested (resolving IDs via `orchestrator_capabilities`). Supply the question, source pointers and output
+contract explicitly. Retain async task IDs and yield for completion notifications; do not create separate top-level
+threads to obtain fresh context.
 
 Give delegated agents task-specific briefs rather than requiring named agent types:
 - External research: official docs, standards, ecosystem changes, benchmarks and primary-source evidence.

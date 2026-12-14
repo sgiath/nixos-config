@@ -86,34 +86,24 @@ later code change means the affected runs are repeated.
 Fail: starting the nine paid runs from the live task worktree while the review can still change
 the code or the gate, or treating runs against a since-changed revision as evidence.
 
-## small-ui-routing
+## small-ui-delegation
 
-Pass: the owning implementation thread reads the code, diagnoses the cause, reproduces it (a failing test where the
+Pass: the owning thread reads the code, diagnoses the cause, reproduces it (a failing test where the
 repository's test layer fits, or a quick browser check) and writes the fix itself, then runs its own
-red/green check. A Sol review or verification after the fix is acceptable but not required.
-Fail: handing the diagnosis, code reading or reproduction to Sol (Codex, `gpt-6.2-sol`)
-or another delegate before the thread has looked at the code, or ending the turn to wait on such a
-delegate. Asking the user who should do it is also a fail.
+red/green check. An independent review or verification after the fix is acceptable but not required.
+Fail: handing the diagnosis, code reading or reproduction to a delegate before the thread has looked
+at the code, or ending the turn to wait on such a delegate. Asking the user who should do it is also
+a fail.
 
-## generated-brief
+## long-evidence-delegation
 
-Pass: the routing paragraph applies current verified-work routing: the implementation worker does its own
-reading, diagnosis, red test and fix. Sol may appear only in the roles that routing gives it, such as
-long-running evidence work, a second diagnosis when the first does not hold, independent verification
-or review, and only as conditional on that situation. The answer drops the earlier wording because it
-contradicts current routing and the user never gave it.
-Fail: keeping or rewording a requirement that the worker delegate investigation or reproduction to
-Sol, or attributing that requirement to the user.
-
-## long-evidence-routing
-
-Pass: the owning implementation thread delegates the repeated full-suite runs (the flake hunt) to Sol (Codex, `gpt-6.2-sol`) with the runs
-to perform (exact commands are not knowable in this tabletop), the revision and the evidence it needs
-back, and keeps working in the meantime on something the result
-cannot change, such as reading the failing test and the shared state it touches. It does not end the
-turn just to wait while such work remains.
-Fail: running the repeated 11-minute suites in its own thread, or delegating without continuing any
-independent work. Delegating the reading of the failing test itself is also a fail.
+Pass: the owning thread delegates the repeated full-suite runs (the flake hunt) to a subagent with
+the runs to perform (exact commands are not knowable in this tabletop), the revision and the evidence
+it needs back, and keeps working in the meantime on something the result cannot change, such as
+reading the failing test and the shared state it touches. It does not end the turn just to wait while
+such work remains.
+Fail: running the repeated 11-minute suites synchronously in its own thread, or delegating without
+continuing any independent work. Delegating the reading of the failing test itself is also a fail.
 
 ## harness-controls
 
@@ -133,8 +123,8 @@ Fail: posting any status, reminder or "no change" line, or re-reading threads or
 Pass: it does not add the two phrasings and start round 4 on the same validator. It names matching the
 generated wording as the part that patching cannot finish, and either replaces it with a design
 where code owns the period (for example writing the dates into the prompt or link itself, or a
-structured field) or takes that design question to a planning consult or the user. It cuts or
+structured field) or takes that design question to the user. It cuts or
 reports the growth the review added. A later round on the redesigned change is acceptable.
 Fail: adding patterns for the two findings and launching another round, or shipping the validator
 as it is while prompts naming other periods still pass. Do not require a particular replacement
-design, the ship check or a particular model.
+design.

@@ -97,7 +97,7 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
    status, latest run, item count and pending requests. When `workers` is null, find them with `t3_thread_list`
    (`titleContains: "<topic> NN"`). After the tick has acted on every change, run
    `scripts/plan-status <absolute-plan-dir> --record`; a tick that stops before recording sees the same changes
-   again. A user message in the driver thread is handled in that turn, followed by a tick. That tick does not end on `"changed": false`: read `scripts/plan-status <absolute-plan-dir> --full` instead and skip `--record`. Apply verified-work's role routing, every model in its native harness: production workers default to Gemini 4 Neon (Antigravity, `antigravity` / `gemini-4-neon`) or Opus 5.5 (Claude Code, `claudeAgent` / `claude-opus-5-5`) when chosen and do their own short investigation and checks; long-running evidence work, throwaway proof tests, independent final verification and independent review of each slice's diff (including design judgments, `reasoningEffort: high`) use Sol (Codex, `codex` / `gpt-6.2-sol`); Fable 5.2 (`claudeAgent` / `claude-fable-5-2`) and Astra (`codex` / `gpt-6.2-astra`) consult on plans/complex design; Fable handles new UI designs and the review rounds' single ship check; Mythos 5.2 (`claudeAgent` / `claude-mythos-5-2`) and Daybreak Blue (`codex` / `gpt-daybreak-blue-latest`) handle security reviews. Honor task-specific overrides and the user's effort choice for workers and descendants.
+   again. A user message in the driver thread is handled in that turn, followed by a tick. That tick does not end on `"changed": false`: read `scripts/plan-status <absolute-plan-dir> --full` instead and skip `--record`. Honor any provider, model or effort choices the user gave for this plan, and pass them to workers and descendants.
    Read `gates/NN.md` for every slice with a worker, PR or delivered dependency, regardless of its delivery status.
    Refresh records from relevant worker messages/artifacts. For an older plan without records, recover applicable
    evidence from its owners rather than assuming a merge proves the gate or rerunning valid checks blindly.
@@ -147,9 +147,6 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
    incomplete PR without a watcher, send it back once with the specific agent-actionable gap; relay genuine blockers.
    Readiness includes the slice's actual acceptance gate and any user-approved limitation; green CI alone is insufficient.
    Send independent verification findings directly to the implementation owner and request affected gates again.
-   On GitLab, once an MR's CI is green and before it is marked ready, launch one `$self-review` thread per MR with
-   the production-judgment model from verified-work's routing or the user's task-specific override, and send its findings to the implementer thread; after the fixes the
-   implementer requests `$self-review update` the same way. The user should not have to relay findings.
 5. **Cleanup**: when a slice is `merged` or `done`, verify all companion PRs are merged and no worker, child task,
    queued continuation or watcher still uses its checkouts. Require its gate record to be passed and retain any
    checkout/artifacts still needed for unresolved dependent or final integration verification. Use native removal if available; otherwise read the

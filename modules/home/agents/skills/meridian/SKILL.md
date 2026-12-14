@@ -1,7 +1,7 @@
 ---
 name: meridian
 disable-model-invocation: true
-description: "Manual only: invoke $meridian or /meridian <Linear state project URL> to drive a full Meridian US state buildout end-to-end — Architect research & spec, Linear breakdown, $drive slices with Sol reviews and auto-merge, 100-pair Vertex-vs-register comparison, and Meridian Notion close-out."
+description: "Manual only: invoke $meridian or /meridian <Linear state project URL> to drive a full Meridian US state buildout end-to-end — Architect research & spec, Linear breakdown, $drive slices with independent reviews and auto-merge, 100-pair Vertex-vs-register comparison, and Meridian Notion close-out."
 ---
 
 # Meridian US State Buildout
@@ -15,7 +15,7 @@ Invoking `$meridian <project URL>` authorizes the driver thread to run autonomou
 - Architect research requests, factual/scope-clear research plan approvals, and product spec publication.
 - Linear ticket refinement, status transitions (`Done`), project updates (`In Development` → `Shipped`), and filing follow-up tickets for already-published next-year figures (e.g. `Meridian - <next-year> tax data`).
 - Creating an unpublished local `$drive` plan under `.agents/plans/<yyyy-mm-dd>-meridian-<state>/` and state under `~/.local/state/drive/neo/<yyyy-mm-dd>-meridian-<state>/`.
-- Launching T3 worker threads in worktrees on each slice's exact Linear branch from `origin/main`, running independent Sol reviews, opening MRs with `.gitlab/merge_request_templates/default.md`, requesting review from the 4 Meridian reviewers, resolving comments, arming squash auto-merge, cleaning up merged worktrees, and managing one 15-minute tick schedule.
+- Launching T3 worker threads in worktrees on each slice's exact Linear branch from `origin/main`, running independent read-only reviews, opening MRs with `.gitlab/merge_request_templates/default.md`, requesting review from the 4 Meridian reviewers, resolving comments, arming squash auto-merge, cleaning up merged worktrees, and managing one 15-minute tick schedule.
 - Fast-forwarding root `main` after all code MRs merge, loading TIGER boundaries + register into local `neo_dev`, running the 100-pair Vertex-vs-register comparison, and updating the Meridian Notion pages.
 
 Stop and ask sgiath (pausing the tick schedule while waiting) ONLY for:
@@ -27,14 +27,11 @@ Stop and ask sgiath (pausing the tick schedule while waiting) ONLY for:
 
 Never commit or publish `.agents/plans/` or `/tmp/<st>-arch/` (`mix neo.lint.verify_ai_resources` rejects markdown under `.agents/` outside skills).
 
-## Model routing and tool access
+## Tool access and reviews
 
-Follow `skill://verified-work` with every model in its native harness:
-
-- **Driver & slice workers:** Gemini 4 Neon (`antigravity`, `gemini-4-neon`, `thought_level: high`, `full-access`).
-- **Independent MR review (every slice, before opening MR):** Sol (`codex`, `gpt-6.2-sol`, `reasoningEffort: high`). Settle each completed review thread with `t3_thread_organize` once findings are applied.
-- **Complex new calculation-shape design (only when a state needs a new register shape/ADR):** Fable 5.2 (`claudeAgent`, `claude-fable-5-2`, `high`) or Astra (`codex`, `gpt-6.2-astra`, `high`).
-- **Linear / Architect / Notion (`executor` MCP):** Call `executor` directly via `call_mcp_tool` when exposed in this harness. Only if `executor` is absent in the current harness, delegate those calls via `delegate_task` (`acp-mcp-call` if lazy) to `claudeAgent` (`claude-opus-5-5`, `effort: high`). Handle every Linear write's `resume` approval cleanly.
+- **Slice workers:** Launch with `full-access`, high effort, and the driver's or user-selected provider/model (honor any task-specific override).
+- **Independent MR review (every slice, before opening MR):** Run a read-only review subagent over the diff against `origin/main` before opening the MR. Settle each completed review thread with `t3_thread_organize` once findings are applied.
+- **Linear / Architect / Notion (`executor` MCP):** Call `executor` directly via `call_mcp_tool` when exposed in this harness. Only if `executor` is absent in the current harness, delegate those calls via `delegate_task` (`acp-mcp-call` if lazy) to an available provider that exposes `executor` (discover via `orchestrator_capabilities`). Handle every Linear write's `resume` approval cleanly.
 - **Vertex sandbox OAuth limit (10 tokens/day):** Always run live Vertex probes through `direnv exec /home/sgiath/develop/remote/neo-payroll/neo elixir devtools/vertex/vertex_api.exs` (reuses `~/.cache/vertex_api/`). Never run `logout`, never delete `~/.cache/vertex_api/`, and never run repeated `mix run` processes that hit `Meridian.Adapters.Vertex.Auth`.
 
 ## Phase 0 — Bootstrap and discovery
@@ -81,7 +78,7 @@ Run `skill://drive` ticks with Meridian-specific rules from [slice patterns](ref
 
 1. **Launching slices:** For each eligible slice in `next` (up to `parallel: 5`, all `blocked_by` gates `passed`, `answers/NN.md` present):
    - Write `prompts/NN.md` combining `drive`'s `worker-prompt.md` with the slice's checklist and [slice patterns](references/slice-patterns.md).
-   - Launch via `t3_thread_launch` (`antigravity`, `gemini-4-neon`, `thought_level: high`, `full-access`, `workspaceStrategy: {type: "worktree", baseRef: "origin/main", branch: "<exact linear branch>", startFromOrigin: true}`).
+   - Launch via `t3_thread_launch` (high effort, `full-access`, using the driver's or user-selected provider/model, `workspaceStrategy: {type: "worktree", baseRef: "origin/main", branch: "<exact linear branch>", startFromOrigin: true}`).
    - Confirm stored thread config with `t3_thread_configure`.
    - Record `gates/NN.md` (`pending`).
 2. **Tick schedule (pause & resume):**
@@ -92,7 +89,7 @@ Run `skill://drive` ticks with Meridian-specific rules from [slice patterns](ref
 3. **On every tick:**
    - Run `plan-status <plan-dir>` first. If `"changed": false` and nothing is waiting on a `main` unblock MR, end the turn with minimal `No changes.` (Antigravity rejects empty assistant turns).
    - For every open MR: verify all 4 Meridian reviewers (`nelson.estevao`, `damian.debicki`, `andrei.calin`, `katarzyna.kobierska`) are assigned — add any missing via `glab mr update <iid> --reviewer +...`.
-   - Settle completed Sol review threads with `t3_thread_organize` (`action: "settle"`) once findings are applied.
+   - Settle completed review threads with `t3_thread_organize` (`action: "settle"`) once findings are applied.
    - **Repo-wide `main` merge-train failure (e.g. `hex.audit` advisory):** If an approved, green MR is knocked off the merge train by an unrelated `main` break, do NOT push or rebase the MR (that resets approval). Track the `main` fix MR on ticks; once it merges to `main`, start a fresh merged-result pipeline (`glab api -X POST projects/remote-com%2Fneo-payroll%2Fneo/merge_requests/<iid>/pipelines`) and re-arm `glab mr merge <iid> --auto-merge --squash --yes`.
    - **When a slice merges:**
      1. Confirm its Linear issue is `Done` (move it if GitLab didn't auto-close it).

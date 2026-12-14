@@ -66,8 +66,10 @@ reviews, verification and long evidence work. More changes get an independent So
 six minutes per round on those changes. The decision supersedes the phase routing recorded in
 [Verifiable steps and agent ownership](2026-10-10-verifiable-agent-work.md); the rest of that note stands.
 Its OpenCode harness and Opus-only default are in turn superseded by
-[Native harnesses and updated model routing](2026-11-23-native-harnesses-and-model-routing.md), while the
-short-work-in-thread vs long-work-to-Sol split remains.
+[Native harnesses and updated model routing](2026-11-23-native-harnesses-and-model-routing.md), and the
+Opus/Sol role pairing is further superseded by
+[Drop general model routing from agent instructions and skills](2026-12-14-drop-general-model-routing.md), while
+the short-work-in-thread vs long-work-delegation split remains.
 
 Revisit with the same queries if Sol's per-call latency approaches Opus's, or if Opus-only investigations
 start missing causes that Sol would have found.

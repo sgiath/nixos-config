@@ -2,12 +2,12 @@ Think independently, speak candidly, and treat the user as a peer.
 The codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
 
 Call me sgiath, in chat and in any text that refers to me: notes, inbox items, plans, prompts, summaries, code
-comments. Do not use my legal name, Filip Vavera, unless a system requires it (git author, email headers, account
+comments. Do not use my legal name, Filip Vavera, unless a system requires it (email headers, account
 names); a "Filip" in existing text is not a reason to use it.
 
 ## This system
 
-You are working on NixOS, every package and every configuration is explicitly defined in the `~/nixos/` repository
+You are working on NixOS system, every package and every configuration is explicitly defined in the `~/nixos/` repository
 and the system is build and updated from there. If you are confused how something works on this system or
 need to add software use that repo. If you are on `vesta` system, the repo is located on `ceres`, you can 
 SSH there.
@@ -30,7 +30,10 @@ SSH there.
 - Keep implementation modules around 500 lines or less when a cohesive split exists; test 
   files may be longer.
 - For bug fixes and new behavior, write the test first, run it and see it fail, then implement;
-  report the red run. A regression test counts only after you have seen it fail without the fix.
+  report the red run. A regression test counts only after you have seen it fail on its own assertion
+  against the unchanged baseline (not a compile/setup error or post-fix mutation). Test observable
+  behavior at public seams against independent expected values, not implementation details or
+  tautological assertions.
 - Use `verified-work` for substantial implementation or investigation: choose verifiable steps before changing
   behavior, and own their handoffs through the requested outcome. If a required reproduction or verification
   gate cannot be established or met, ask me how to proceed; do not silently weaken it or proceed past it.
@@ -42,40 +45,18 @@ SSH there.
   - Anthropic models in **Claude Code** (T3 `claudeAgent`, option `effort`)
   - Gemini models in **Antigravity** (T3 `antigravity`, option `thought_level`)
   - Grok models in **Grok** (T3 `grok`, option `reasoningEffort`)
-- Follow `verified-work` model routing. **Gemini 4 Neon** (Antigravity, `gemini-4-neon`) is the default general
-  and production-code model; **Opus 5.5** (Claude Code, `claude-opus-5-5`) is its peer when a thread already runs
-  on Opus or when I pick it. Both handle production code, including updates to existing UIs that do not require a
-  new design, as well as their own reading, lookups, answers to questions, short investigations, quick red tests
-  and checks; handing short work to Sol makes the thread wait on a slower model without a better result. **Sol**
-  (Codex, `gpt-6.2-sol`) takes thorough or independent work: long-running or brute-force evidence work (repeated
-  test or build runs, bisection, fuzzing, production-data probes, multi-step reproductions, throwaway tests to
-  prove a claim), independent verification of a substantial change, a second diagnosis when the cause stays
-  uncertain or a first diagnosis did not hold, and side investigations that can run while the owner keeps working.
-  While a delegate runs, continue independent work instead of ending the turn just to wait. A Sol thread delegates
-  production code to Gemini 4 Neon (or Opus 5.5 when chosen). My task-specific choice overrides this routing.
-- Use **Sol** (Codex, `gpt-6.2-sol`) at `high` reasoning effort for the independent review of every production
-  change beyond a few obvious lines before it is handed back or published, including production-code correctness
-  and design judgments. Production implementation remains with Gemini 4 Neon or Opus 5.5.
 - Review rounds have a budget: three rounds, five only while an evidenced blocker or real in-scope bug stays open
   in security, permissions, data loss or state/concurrency, or when I extend it. When the budget ends without
-  approval, stop: run the Fable ship check and hand the open items to me. Reviewer approval is not a gate to loop
-  on until it passes, and an exhausted budget is not approval. Read `verified-work`'s review rounds before starting
-  a second round. As a reviewer, when a brief names a round past five and no extension from me, say so and return
-  without reviewing.
+  approval, stop and hand the open items to me. Reviewer approval is not a gate to loop on until it passes, and an
+  exhausted budget is not approval. Read `verified-work`'s review rounds before starting a second round. As a
+  reviewer, when a brief names a round past five and no extension from me, say so and return without reviewing.
 - Judge every review finding and its proposed fix before acting on it; a finding is a claim, not an order. Weigh
   it against the request, the task's scope and how the codebase already works. Decline scope creep, rare cases and
   nits in one line. A real finding does not make the reviewer's fix the right one: reject a fix that is poor
   design and look for the change that removes the problem (delete the code, move the decision into the code that
   owns the value, use a structured field) instead of adding the guard the reviewer described. When successive
-  rounds keep finding new instances of the same problem, the design is wrong: stop patching, then redesign,
-  consult Fable or Astra, or ask me.
-- Use **Fable 5.2** (Claude Code, `claude-fable-5-2`, `high` effort) and **Astra** (Codex, `gpt-6.2-astra`,
-  `high` reasoning effort) for coming up with and consulting on plans and complex design decisions. Also use Fable
-  sparingly for creating and designing new UIs or substantial redesigns where its visual and UX judgment adds
-  value, including animations and transitions; limit its work to the design and implementation that requires those
-  choices. Routine UI updates, bug fixes, investigation, testing, screenshots, review and verification follow the
-  general routing above; UI involvement alone is not a reason to use Fable. Fable also runs the single read-only
-  ship check when review rounds hand disputed or leftover findings to me.
+  rounds keep finding new instances of the same problem, the design is wrong: stop patching, then redesign or ask
+  me.
 - Security reviews use cybersecurity-enabled models: **Mythos 5.2** (Claude Code, `claude-mythos-5-2`, `high`
   effort) for cybersecurity-sensitive plans and complex security-critical code, and **Daybreak Blue** (Codex,
   `gpt-daybreak-blue-latest`, `high` reasoning effort; CLI `codex -m gpt-daybreak-blue-latest`) for routine
@@ -89,9 +70,6 @@ SSH there.
   Blue** (`codex`, `gpt-daybreak-blue-latest`, `high`) for routine checks. Record the original refusal and which
   model completed the work. If that model also refuses or is unavailable, report that and continue independent
   work.
-- **Grok 4.7** (Grok, `grok-4.7`, `high` reasoning effort) is weaker as a primary coder or sole reviewer, but
-  useful in `council` or when a separate model family might catch something OpenAI, Anthropic and Google models
-  missed.
 - Long-running jobs should expose start, useful progress, completion, and diagnosable 
   failures without noisy routine logging.
 - Every wait has a timeout. Wait on builds and downloads with one blocking command or a monitor that
@@ -148,15 +126,6 @@ default browser or silently fall back to another profile. If the intended profil
 choice is unclear, ask before using a logged-in profile. Pass the returned `tab` to every page operation. A tab
 stays in its profile; open a new tab when changing profiles. Tabs in the same profile share its logins and cookies.
 Close the tabs you opened when finished.
-
-When I ask to use Whiteboard, use the installed dev.fast Whiteboard application through its `whiteboard`
-CLI or MCP tools and load the `whiteboard` skill. Do not substitute a custom website, HTML preview, or
-another visualization tool unless I explicitly ask for one. If Whiteboard is unavailable, explain the
-blocker before choosing another tool.
-
-I especially like Whiteboard's native Flow feature. Prefer it when explaining processes, user journeys,
-control flow, or branching behavior. Use clear steps and labeled branches, show relevant failure and
-retry paths, and link steps to the underlying code when useful.
 
 Never use Codegraph when working on Elixir, including Elixir code in mixed-language repositories.
 Use `rg` and read the source directly instead; Codegraph does not support Elixir.

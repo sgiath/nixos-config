@@ -1,8 +1,8 @@
 # Brief an independent reviewer
 
 Use this contract when the task, repository or risk calls for an independent review. Follow the
-skill's model routing and the invoking workflow's authority; review alone authorizes no edits,
-posting, approvals or publication. Keep small, obvious changes proportional.
+invoking workflow's authority and any user-specified reviewer choice; review alone authorizes no
+edits, posting, approvals or publication. Keep small, obvious changes proportional.
 
 Supply the original request, acceptance checks and their sources, settled user decisions,
 absolute checkout and artifact paths, base/current revisions and dirty changes, relevant local
@@ -65,8 +65,8 @@ follow-ups. Do not agree just to end the loop.
 
 Stop a review that does not converge. When two consecutive rounds raise new findings of the same kind in the same
 component (another input a validator misses, another interleaving in one state machine), stop fixing instances:
-patching cannot finish that design. Replace it with one that has no such cases, or take the design question to the
-planning consult in the skill's routing or to the user; do not start another round on the patched design. When
+patching cannot finish that design. Replace it with one that has no such cases, or take the design question to
+the user; do not start another round on the patched design. When
 fixes made during review have added more lines than the change had at round one, cut the change back before
 another round, or stop and report both sizes.
 
@@ -79,10 +79,6 @@ brief states the round number, the budget and any extension with its reason. Whe
 guard, the brief asks the reviewer to probe valid inputs that must still pass, not only the input that must fail.
 
 Stop when every reviewer approves the current behavior diff, no blocker or should is open and you have no concern
-of your own. When an item stays disputed after two replies, or the budget ends, first run one ship check per review:
-a read-only Fable task (Claude Code, `claudeAgent` / `claude-fable-5-2`) at `high` effort with the original brief,
-the ledger with both sides of every open item, and the current diff. Ask it to call each open item `fix` (must change before this ships) or
-`follow-up` (can ship as is) with a one-line reason, and to give an overall `SHIP` or `HOLD`. Then show both sides
-of each item in two or three lines, with the ship check's call, and let the user decide. The ship check is advice,
-not approval, and neither is an exhausted budget; if it fails or Fable is unavailable, say so and hand over without
-it. Report the rounds, models, fixed and declined findings with reasons, and the diff size before and after.
+of your own. When an item stays disputed after two replies, or the budget ends, stop, show both sides of each open
+item in two or three lines, and let the user decide. An exhausted budget is not approval. Report the rounds, fixed
+and declined findings with reasons, and the diff size before and after.
