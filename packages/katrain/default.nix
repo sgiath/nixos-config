@@ -61,12 +61,12 @@ let
 
   pysgf = python3Packages.buildPythonPackage rec {
     pname = "pysgf";
-    version = "1.0.0";
+    version = "1.1.0";
     pyproject = true;
 
     src = fetchPypi {
       inherit pname version;
-      hash = "sha256-aSQxSaksP9oy0/hO30fwFx5dd0eNTyOX/vOA4dHAn6w=";
+      hash = "sha256-8PaRzU9Fj+ozR/mWUY2SZvI3bEX8J4t+n2rQZRjGlUk=";
     };
 
     build-system = [ python3Packages.hatchling ];
