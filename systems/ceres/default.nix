@@ -58,6 +58,9 @@
     };
   };
 
+  # Persist MCE/MCA, EDAC and PCIe AER hardware errors in SQLite across abrupt resets.
+  hardware.rasdaemon.enable = true;
+
   environment.etc."sysconfig/sysstat".text = ''
     SADC_OPTIONS="-S XDISK"
   '';
