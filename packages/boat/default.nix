@@ -6,18 +6,18 @@
 }:
 
 let
-  version = "1.0.139";
+  version = "1.0.151";
 
   # Static binaries from the GitHub release that boat.dev's channel download
   # redirects to; `update.sh` reads the current tag from boat's version endpoint.
   targets = {
     x86_64-linux = {
       asset = "boat-linux-x64";
-      hash = "sha256-nI7BQQNKwU0zQzwQbKjlahs+gXjxrQqtC63yjNLVY5c=";
+      hash = "sha256-KYUZVeyxfqZDaceCsuRrJEWZ6IZA1KO1QxqvZpFlnpk=";
     };
     aarch64-linux = {
       asset = "boat-linux-arm64";
-      hash = "sha256-xc6VWeEHQp/NIrNtQjV/PEnLU3fj95CO+KsIxQgM7fg=";
+      hash = "sha256-wUIpT6QNoSrR+MRTBwmcPTxJn5/dnBsMCGmRlj2ubrg=";
     };
   };
 
