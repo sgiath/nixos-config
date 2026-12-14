@@ -10,11 +10,10 @@
     programs.antigravity-cli = {
       enable = true;
       package = pkgs.llm-agents.antigravity-cli;
-      # ~/.gemini/AGENTS.md, ~/.gemini/antigravity-cli/skills, and
-      # ~/.gemini/config/mcp_config.json; T3 Code nightly (0.1.14+) symlinks
-      # all three into its own Antigravity profile (GEMINI_HOME).
+      # ~/.gemini/AGENTS.md and ~/.gemini/config/mcp_config.json; T3 Code
+      # symlinks those plus ~/.gemini/config/skills into its own Antigravity
+      # profile (GEMINI_HOME).
       context.AGENTS = ./AGENTS.md;
-      skills = ./skills;
       mcpServers = {
         # Antigravity CLI 1.5.13 does not run MCP OAuth on Streamable HTTP
         # (executor returns 401 Unauthorized on initialize), so bridge it
@@ -27,6 +26,17 @@
           ];
         };
       };
+    };
+
+    # Home Manager's `programs.antigravity-cli.skills` deploys to
+    # `~/.gemini/antigravity-cli/skills`, which Antigravity CLI 1.5.25 does not
+    # scan (https://github.com/nix-community/home-manager/issues/10049;
+    # UPSTREAM-WORKAROUNDS.md `home-manager-antigravity-skills-dir`). Deploy to
+    # `~/.gemini/config/skills` instead; switch back to
+    # `programs.antigravity-cli.skills` once upstream moves `antigravitySkillsDir`.
+    home.file.".gemini/config/skills" = {
+      source = ./skills;
+      recursive = true;
     };
   };
 }

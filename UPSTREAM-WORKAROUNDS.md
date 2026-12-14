@@ -126,6 +126,7 @@ Runtime checks in records are required future checks unless the record's
 | [`btc-clients-bisq-libz`](#btc-clients-bisq-libz) | temporary fix | required | desktop |
 | [`hermes-agent-node-patchelf`](#hermes-agent-node-patchelf) | temporary fix | required | vesta |
 | [`cloudflare-warp-taskbar-glib-networking`](#cloudflare-warp-taskbar-glib-networking) | temporary fix | required | desktop |
+| [`home-manager-antigravity-skills-dir`](#home-manager-antigravity-skills-dir) | compatibility | required | ceres, pallas, vesta, juno1 |
 | [`hermes-agent-home-mode`](#hermes-agent-home-mode) | compatibility | required | vesta |
 | [`snowfall-flake-utils-plus-deferred-config`](#snowfall-flake-utils-plus-deferred-config) | vendored fork | candidate | all |
 | [`ksa-unmerged-nixpkgs-package`](#ksa-unmerged-nixpkgs-package) | input fork | required | ceres |
@@ -423,6 +424,15 @@ Common runtime check for every ComfyUI record: `systemctl show comfyui.service -
 - **Validate:** `all` (toplevel drvPath evaluation for every host proves the scope; Ceres must evaluate with only the GTK2 warning); `ceres` build. Runtime: start Lutris and a Nomifactory instance in Prism with `zulu8`.
 
 ### Terminal, agents and services
+
+#### `home-manager-antigravity-skills-dir`
+
+- **Where:** `modules/home/agents/antigravity.nix` (`home.file.".gemini/config/skills"` instead of `programs.antigravity-cli.skills`). Enabled on every `sgiath.agents.enable` host (`ceres`, `pallas`, `vesta`, `juno1`).
+- **Why:** Home Manager's `programs.antigravity-cli.skills` deploys to `~/.gemini/antigravity-cli/skills`, which Antigravity CLI 1.5.25 (and its ACP server used by T3 Code) does not scan. Antigravity's global customization root is `~/.gemini/config/`, so skills must live in `~/.gemini/config/skills/`; T3 Code's `linkAntigravityUserConfig` already symlinks `<profile>/config/skills` to `~/.gemini/config/skills` when it exists, and removes the stale `antigravity-cli/skills` symlink once `~/.gemini/antigravity-cli/skills` is gone.
+- **Upstream:** [nix-community/home-manager#10049](https://github.com/nix-community/home-manager/issues/10049) (open; [#10228](https://github.com/nix-community/home-manager/pull/10228) was closed unmerged). Upstream `master` (`0e11b7bc`) still sets `antigravitySkillsDir = ".gemini/antigravity-cli/skills"` at `modules/programs/antigravity-cli.nix:484` (checked 2026-12-14).
+- **Selected pin:** `home-manager` `24e60be4` (`modules/programs/antigravity-cli.nix:484` sets `antigravitySkillsDir = ".gemini/antigravity-cli/skills"`); `antigravity-cli` `1.5.25`.
+- **Remove when:** selected `home-manager`'s `modules/programs/antigravity-cli.nix` sets `antigravitySkillsDir = ".gemini/config/skills"`. Replace the `home.file.".gemini/config/skills"` block with `programs.antigravity-cli.skills = ./skills;`.
+- **Validate:** `ceres`, `pallas`, `vesta`, `juno1`; confirm `~/.gemini/config/skills/write-as-sgiath/SKILL.md` is present in the generated Home Manager files and `~/.gemini/antigravity-cli/skills` is absent. Runtime: after switch, start a fresh Antigravity thread in T3 Code and confirm `<profile>/config/skills` links to `~/.gemini/config/skills` and global skills (`write-as-sgiath`, `verified-work`, etc.) appear in `<skills>`.
 
 #### `hermes-agent-home-mode`
 
