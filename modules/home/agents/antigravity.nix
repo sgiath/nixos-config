@@ -29,11 +29,14 @@
     };
 
     # Home Manager's `programs.antigravity-cli.skills` deploys to
-    # `~/.gemini/antigravity-cli/skills`, which Antigravity CLI 1.5.25 does not
-    # scan (https://github.com/nix-community/home-manager/issues/10049;
+    # `~/.gemini/antigravity-cli/skills`. Standalone `agy` scans both that path
+    # and `~/.gemini/config/skills`, but T3 Code launches `agy` with
+    # `--app-data-dir antigravity-acp`, where ACP only discovers skills under
+    # `config/skills` (https://github.com/nix-community/home-manager/issues/10049;
     # UPSTREAM-WORKAROUNDS.md `home-manager-antigravity-skills-dir`). Deploy to
     # `~/.gemini/config/skills` instead; switch back to
-    # `programs.antigravity-cli.skills` once upstream moves `antigravitySkillsDir`.
+    # `programs.antigravity-cli.skills` once upstream moves `antigravitySkillsDir`
+    # (or Antigravity ACP scans `antigravity-cli/skills`).
     home.file.".gemini/config/skills" = {
       source = ./skills;
       recursive = true;
