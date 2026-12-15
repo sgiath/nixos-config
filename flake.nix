@@ -32,7 +32,7 @@
       inputs.hyprland.follows = "hyprland";
     };
 
-    noctalia.url = "github:noctalia-dev/noctalia/v5.7.0";
+    noctalia.url = "github:noctalia-dev/noctalia/v5.8.0";
 
     btc-clients = {
       url = "github:emmanuelrosa/btc-clients-nix";
@@ -115,7 +115,7 @@
     };
 
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v1.0.3";
+      url = "github:NousResearch/hermes-agent/v1.0.4";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
