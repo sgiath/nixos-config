@@ -1,5 +1,6 @@
 {
   lib,
+  callPackage,
   python3Packages,
   fetchgit,
   runCommand,
@@ -7,6 +8,8 @@
 
 let
   version = "1.0.3";
+
+  mcp = callPackage ../mcp-sdk-1.nix { };
 
   src = fetchgit {
     url = "https://projects.blender.org/lab/blender_mcp.git";
@@ -23,14 +26,12 @@ python3Packages.buildPythonApplication {
 
   build-system = [ python3Packages.setuptools ];
 
-  dependencies =
-    with python3Packages;
-    [
-      docutils
-      mcp
-      pyyaml
-    ]
-    ++ mcp.optional-dependencies.cli;
+  dependencies = [
+    python3Packages.docutils
+    mcp
+    python3Packages.pyyaml
+  ]
+  ++ mcp.optional-dependencies.cli;
 
   pythonImportsCheck = [ "blmcp" ];
 
