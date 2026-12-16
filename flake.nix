@@ -60,7 +60,7 @@
     };
 
     continuwuity = {
-      url = "git+https://forgejo.ellis.link/continuwuation/continuwuity?ref=refs/tags/v26.9.1";
+      url = "git+https://forgejo.ellis.link/continuwuation/continuwuity?ref=refs/tags/v26.11.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
