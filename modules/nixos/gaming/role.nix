@@ -31,6 +31,7 @@
       steam = {
         enable = true;
         package = pkgs.steam.override {
+          extraEnv.NIXOS_XDG_OPEN_USE_PORTAL = "1";
           extraPkgs =
             pkgs: with pkgs; [
               gamemode
