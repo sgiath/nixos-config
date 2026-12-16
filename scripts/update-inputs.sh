@@ -12,8 +12,8 @@ usage() {
   cat <<EOF
 Usage: $(basename "$0") [--dry-run] [--no-packages]
 
-Updates GitHub flake inputs in flake.nix whose refs look like release tags
-to each repository's latest GitHub release tag, then runs package update scripts
+Updates release tags in flake.nix for github: inputs and git+https inputs
+on forgejo.ellis.link with ?ref=refs/tags/, then runs package update scripts
 from packages/*/update.sh, builds every package they changed, and bumps the
 Executor container image (scripts/update-executor.sh). Exits non-zero when a
 package update script fails or a changed package fails to build.
@@ -56,6 +56,7 @@ require_cmd() {
   fi
 }
 
+require_cmd curl
 require_cmd gh
 require_cmd jq
 
@@ -83,12 +84,16 @@ RELEASE_REF_RE='^v?[0-9]+([._-][0-9A-Za-z]+)*$'
 latest_release_tag() {
   local repo="$1"
 
-  gh api "repos/${repo}/releases/latest" --jq .tag_name
+  if [[ "${repo}" == github.com/* ]]; then
+    gh api "repos/${repo#*/}/releases/latest" --jq .tag_name
+  else
+    curl -fsS --max-time 30 "https://${repo%%/*}/api/v1/repos/${repo#*/}/releases/latest" |
+      jq -r 'select(.draft == false and .prerelease == false) | .tag_name'
+  fi
 }
 
 open_latest_release_page() {
-  local repo="$1"
-  local url="https://github.com/${repo}/releases/latest"
+  local url="https://$1/releases/latest"
 
   if [[ "${DRY_RUN}" -eq 1 ]]; then
     echo "    Would open ${url}"
@@ -277,6 +282,7 @@ finish() {
 
 declare -a INPUTS=()
 declare -a REPOS=()
+declare -a URL_LINES=()
 declare -a CURRENT_REFS=()
 declare -a TARGET_REFS=()
 declare -a PINNED_REFS=()
@@ -285,7 +291,9 @@ declare -a CHANGED_INPUTS=()
 in_inputs=0
 current_input=""
 pending_pin=""
-while IFS= read -r line; do
+mapfile lines <"${FLAKE_NIX}"
+for line_index in "${!lines[@]}"; do
+  line="${lines[$line_index]}"
   if [[ "${in_inputs}" -eq 0 ]]; then
     if [[ "${line}" =~ ^[[:space:]]*inputs[[:space:]]*=[[:space:]]*\{ ]]; then
       in_inputs=1
@@ -310,33 +318,38 @@ while IFS= read -r line; do
     current_input="${BASH_REMATCH[1]}"
   fi
 
-  input_name=""
-  url=""
   if [[ "${line}" =~ ^[[:space:]]*([A-Za-z0-9_-]+)\.url[[:space:]]*=[[:space:]]*\"([^\"]+)\" ]]; then
     input_name="${BASH_REMATCH[1]}"
     url="${BASH_REMATCH[2]}"
   elif [[ -n "${current_input}" && "${line}" =~ ^[[:space:]]*url[[:space:]]*=[[:space:]]*\"([^\"]+)\" ]]; then
     input_name="${current_input}"
     url="${BASH_REMATCH[1]}"
+  else
+    continue
   fi
 
-  if [[ "${url}" =~ ^github:([^/]+)/([^/]+)/([^/?#]+)$ ]]; then
-    repo="${BASH_REMATCH[1]}/${BASH_REMATCH[2]}"
-    ref="${BASH_REMATCH[3]}"
-    if [[ "${ref}" =~ ${RELEASE_REF_RE} ]]; then
-      INPUTS+=("${input_name}")
-      REPOS+=("${repo}")
-      CURRENT_REFS+=("${ref}")
-      PINNED_REFS+=("${pending_pin}")
-      pending_pin=""
-    fi
-  elif [[ -n "${url}" ]]; then
+  if [[ "${url}" =~ ^github:([^/]+/[^/]+)/([^/?#]+)$ ]]; then
+    repo="github.com/${BASH_REMATCH[1]}"
+  elif [[ "${url}" =~ ^git\+https://(forgejo\.ellis\.link/[^/]+/[^/?#]+)\?ref=refs/tags/([^/?#]+)$ ]]; then
+    repo="${BASH_REMATCH[1]}"
+  else
     pending_pin=""
+    continue
   fi
-done <"${FLAKE_NIX}"
+
+  ref="${BASH_REMATCH[2]}"
+  if [[ "${ref}" =~ ${RELEASE_REF_RE} ]]; then
+    INPUTS+=("${input_name}")
+    REPOS+=("${repo}")
+    URL_LINES+=("${line_index}")
+    CURRENT_REFS+=("${ref}")
+    PINNED_REFS+=("${pending_pin}")
+  fi
+  pending_pin=""
+done
 
 if [[ "${#INPUTS[@]}" -eq 0 ]]; then
-  echo "==> No GitHub flake inputs with release-like refs found"
+  echo "==> No flake inputs with release-like refs found"
   finish
   exit 0
 fi
@@ -350,7 +363,7 @@ for i in "${!INPUTS[@]}"; do
 
   echo "==> ${input}: checking ${repo}"
   latest_ref="$(latest_release_tag "${repo}")"
-  if [[ -z "${latest_ref}" || "${latest_ref}" == "null" ]]; then
+  if [[ ! "${latest_ref}" =~ ${RELEASE_REF_RE} ]]; then
     echo "ERROR: could not resolve latest release tag for ${repo}" >&2
     exit 1
   fi
@@ -404,9 +417,14 @@ if [[ "${DRY_RUN}" -eq 1 ]]; then
   exit 0
 fi
 
-tmp_file="$(mktemp)"
+if ! cmp -s "${FLAKE_NIX}" <(printf '%s' "${lines[@]}"); then
+  echo "ERROR: ${FLAKE_NIX} changed during release checks; rerun the updater" >&2
+  exit 1
+fi
+
+tmp_file="$(mktemp "${FLAKE_NIX}.XXXXXX")"
 trap 'rm -f "${tmp_file}"' EXIT
-cp "${FLAKE_NIX}" "${tmp_file}"
+chmod --reference="${FLAKE_NIX}" "${tmp_file}"
 
 for i in "${!INPUTS[@]}"; do
   current_ref="${CURRENT_REFS[$i]}"
@@ -415,13 +433,13 @@ for i in "${!INPUTS[@]}"; do
     continue
   fi
 
-  # shellcheck disable=SC2016 # $ is a literal regex metacharacter
-  repo_escaped="$(printf '%s' "${REPOS[$i]}" | sed 's/[.[\*^$()+?{}|\\/]/\\&/g')"
-  # shellcheck disable=SC2016 # $ is a literal regex metacharacter
-  current_escaped="$(printf '%s' "${current_ref}" | sed 's/[.[\*^$()+?{}|\\/]/\\&/g')"
-  perl -0pi -e 's#github:'"${repo_escaped}"'/'"${current_escaped}"'([\"?])#github:'"${REPOS[$i]}"'/'"${target_ref}"'$1#g' "${tmp_file}"
+  line_index="${URL_LINES[$i]}"
+  old="/${current_ref}\""
+  new="/${target_ref}\""
+  lines[line_index]="${lines[$line_index]/"$old"/"$new"}"
 done
 
+printf '%s' "${lines[@]}" >"${tmp_file}"
 mv "${tmp_file}" "${FLAKE_NIX}"
 trap - EXIT
 
