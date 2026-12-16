@@ -8,12 +8,12 @@
   ffmpeg,
 }:
 let
-  version = "11.1.0";
+  version = "11.2.0";
   src = fetchFromGitHub {
     owner = "samuelgursky";
     repo = "davinci-resolve-mcp";
     tag = "v${version}";
-    hash = "sha256-4WCCl0HAGYioFKctooo7BYtaMrhTZ3ZSXkpPtd1mdYI=";
+    hash = "sha256-rVlg3k5cIpkq7XqXM8pferKKSLfqy0IyDi946y/xpNY=";
   };
 
   mcp = callPackage ../mcp-sdk-1.nix { };

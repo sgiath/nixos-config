@@ -8,16 +8,16 @@
 
 buildGoModule rec {
   pname = "nak";
-  version = "0.22.3";
+  version = "0.23.0";
 
   src = fetchFromGitHub {
     owner = "fiatjaf";
     repo = "nak";
     rev = "v${version}";
-    hash = "sha256-gsEgPpMjooqlqGEKaxqH+bLOfs1yFxwJV5TRWf5ix0c=";
+    hash = "sha256-rzc9x+YraS+MeDZZlV+v0D+y758/1f3NOJ5fPO4Z1vM=";
   };
 
-  vendorHash = "sha256-s2/OtbzLOnCZnBMRqCWdKy1NdXjZ8LLlqoxetd+PYio=";
+  vendorHash = "sha256-yO4Qb3ExFmAlioDhU8q2vPJ4NDKgKyhO4axXo+wxLM0=";
 
   buildInputs = [
     lmdb
