@@ -59,10 +59,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # https://forgejo.ellis.link/continuwuation/continuwuity/releases
-    # v26.9.1
     continuwuity = {
-      url = "git+https://forgejo.ellis.link/continuwuation/continuwuity?rev=046074bbc2c8d1af6dd86f93e1c512fbd8b78da8";
+      url = "git+https://forgejo.ellis.link/continuwuation/continuwuity?ref=refs/tags/v26.9.1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -87,7 +85,7 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    comfyui.url = "github:utensils/comfyui-nix/v0.48.0";
+    comfyui.url = "github:utensils/comfyui-nix/v0.49.0";
 
     # NVIDIA DGX Spark (GB10, aarch64): NVIDIA 6.17 kernel, open driver, CUDA, ConnectX-7.
     dgx-spark = {
