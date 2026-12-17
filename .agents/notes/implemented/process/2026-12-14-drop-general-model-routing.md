@@ -61,4 +61,7 @@ role:
   [Native harnesses and updated model routing](2026-11-23-native-harnesses-and-model-routing.md) and the Opus/Sol
   pairing in [Opus does its own short work, Sol takes long and independent work](2026-11-18-opus-sol-routing.md);
   native-harness rules and the short-work-in-thread vs long-work-delegation split remain active.
+- Partially superseded by [Astra and Neon model cooperation](2026-12-17-astra-neon-cooperation.md), which restores
+  centralized Astra/Neon/Fable cooperation defaults in `AGENTS.md` while keeping downstream workflow skills
+  model-ID-free.
 - Home Manager activation is required to update installed copies of `AGENTS.md` and skills.

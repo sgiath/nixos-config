@@ -1,8 +1,9 @@
 # Brief an independent reviewer
 
 Use this contract when the task, repository or risk calls for an independent review. Follow the
-invoking workflow's authority and any user-specified reviewer choice; review alone authorizes no
-edits, posting, approvals or publication. Keep small, obvious changes proportional.
+invoking workflow's authority and any user-specified reviewer choice; when none is specified, use the
+default cross-provider reviewer from global instructions. Review alone authorizes no edits, posting,
+approvals or publication. Keep small, obvious changes proportional.
 
 Supply the original request, acceptance checks and their sources, settled user decisions,
 absolute checkout and artifact paths, base/current revisions and dirty changes, relevant local
@@ -66,7 +67,8 @@ follow-ups. Do not agree just to end the loop.
 Stop a review that does not converge. When two consecutive rounds raise new findings of the same kind in the same
 component (another input a validator misses, another interleaving in one state machine), stop fixing instances:
 patching cannot finish that design. Replace it with one that has no such cases, or take the design question to
-the user; do not start another round on the patched design. When
+the user; do not start another round on the patched design. When stuck or circling on what to simplify or cut,
+you may run one read-only unblocker pass per global instructions before escalating. When
 fixes made during review have added more lines than the change had at round one, cut the change back before
 another round, or stop and report both sizes.
 

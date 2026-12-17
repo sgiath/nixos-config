@@ -93,6 +93,8 @@ Delegate a bounded phase when a fresh context, parallel execution or independenc
 - Independent final verification of a substantial change, a second diagnosis when the cause stays uncertain or
   the first diagnosis did not hold, and side investigations that can run while the owner keeps working.
 - Independent read-only review of a production change beyond a few obvious lines.
+- Stubborn performance or optimization deep dives, and a single read-only unblocker pass when work stalls or
+  runs in circles without converging (per global model-cooperation rules).
 
 The current thread remains the owner. Coordination, briefs and instruction or metadata edits need no delegate.
 Reuse valid evidence across handoffs; do not repeat investigation merely to switch agents. While a delegate runs,
@@ -100,8 +102,8 @@ continue independent work, such as the parts of the change its result cannot alt
 nothing independent remains. Exploration scripts stay disposable: turning one into shipped tooling, or applying an
 exploratory patch to production, belongs to the implementation owner.
 
-Honor any provider, model or effort the user specifies for a task or role, and follow the global native-harness
-and cybersecurity-review rules. When cross-provider delegation or a specific model is required, resolve provider
+Honor any provider, model or effort the user specifies for a task or role, and follow the global native-harness,
+model-cooperation and cybersecurity-review rules. When cross-provider delegation or a specific model is required, resolve provider
 instances and exact model IDs from `orchestrator_capabilities` rather than guessing; if a required provider, model
 or delegation route is unavailable, report the attempts and ask how to proceed instead of silently substituting
 another model or harness, while continuing independent work.

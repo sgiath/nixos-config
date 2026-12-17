@@ -45,6 +45,28 @@ SSH there.
   - Anthropic models in **Claude Code** (T3 `claudeAgent`, option `effort`)
   - Gemini models in **Antigravity** (T3 `antigravity`, option `thought_level`)
   - Grok models in **Grok** (T3 `grok`, option `reasoningEffort`)
+- Default model roles and cooperation (honor explicit user overrides first; resolve live IDs via
+  `orchestrator_capabilities`):
+  - **Primary owner**: **GPT-6.3 Astra** (`codex`, `gpt-6.3-astra`, `reasoningEffort: high`) owns planning,
+    implementation, and judging review findings.
+  - **Independent code review (Astra → Neon)**: when an Astra thread delegates an independent read-only review, use
+    **Gemini 4 Neon** (`antigravity`, `gemini-4-neon`, `thought_level: xhigh`) via `delegate_task`. Keep this
+    direction (Astra implements, Neon reviews), not the reverse: Neon is too agreeable when handed another model's
+    review list and tends to implement low-value items uncritically, whereas Astra filters findings against scope.
+    If a thread already runs on Neon and receives external review feedback, weigh every finding strictly and reject
+    nits and scope creep rather than applying the whole list.
+  - **Performance and optimization deep dives**: delegate stubborn iterative performance, latency, memory, storage
+    or startup optimization work to **Gemini 4 Neon** (`antigravity`, `gemini-4-neon`, `thought_level: xhigh`),
+    which persists through long profiling/benchmarking loops where Astra taps out early even in `persistent` mode.
+  - **Unblocker**: when a thread or review loop stalls or runs in circles without converging, run one read-only
+    unblocker pass on **Claude Fable 5.2** (`claudeAgent`, `claude-fable-5-2`, `effort: high`) asking what is
+    actually blocking progress, what can be dropped or ignored, and the simplest path to land it.
+  - **Situational / out of rotation**: **Claude Opus 5.5** (`claudeAgent`, `claude-opus-5-5`, `effort: high`) and
+    **Fable 5.2** remain valid for marathon multi-day refactors where Astra stalls even in `persistent` mode, or as
+    an occasional extra review perspective. Do not use **GPT-6.2 Sol** (uncalibrated review noise that bloats PRs),
+    **GPT-6.1 Terra**, **GPT-6 Luna**, **Grok 4.7**, **Gemini 4 Carbon**, **Claude Haiku 5.5**, or **Claude Sonnet
+    5.5** for coding or review (Sonnet 5.5 at `low` effort is only for fast lightweight text/title generation; never
+    use it at high/max reasoning).
 - Review rounds have a budget: three rounds, five only while an evidenced blocker or real in-scope bug stays open
   in security, permissions, data loss or state/concurrency, or when I extend it. When the budget ends without
   approval, stop and hand the open items to me. Reviewer approval is not a gate to loop on until it passes, and an
@@ -150,11 +172,23 @@ it exists, and record such facts there rather than in a harness-specific memory.
 
 CrazyEgg AWS: bare `aws` (default credential chain) bridges to the `crazyegg` `aws login` session via
 `credential_process` (`~/nixos/modules/home/work/aws.nix`), and `crazyegg-agent` assumes `agents-readonly` from it.
-`awsp` does not exist here, so ignore repository docs that ask for `awsp crazyegg`. Sessions are per host (headless
-`vesta` needs its own `aws-login`, which uses `--remote`; clear one with `aws logout --profile crazyegg`, not bare
-`aws logout`), and there is no unattended refresh service: if credentials are missing/expired or an `AccessDenied`
-("no identity-based policy allows") hits the 8 h `AdminMFA` age limit, ask me to run `aws-login` (YubiKey browser
-sign-in).
+`awsp` does not exist here, so ignore repository docs that ask for `awsp crazyegg`. Sessions are per host.
+If login credentials are missing or expired, or an unexpected denial suggests the 8 h AdminMFA limit, run
+`aws-login --agent` on the affected host yourself in a resumable shell command. It checks identity and access
+first. Keep the original profile and permissions. Never log out, change identity or retry an unrelated denial.
+
+- On desktop it opens CrazyEgg Chrome. Tell me which host needs the YubiKey and wait for the browser callback.
+- For a private reply (headless Vesta or `--agent --remote`), keep that process running. Open its
+  `https://us-east-1.signin.aws.amazon.com/v1/authorize?` URL in the connected CrazyEgg profile via Browse as
+  above. Leave sign-in to me. Never inspect the page or read the code. Immediately call T3 `request_secret`
+  with that URL, the host, label "AWS authorization code", `delivery: "file"` and `timeoutMs: 240000`.
+  Run the printed `aws-login --submit ID < CODE_FILE` on the same host with the returned file as stdin.
+  Never paste a code in chat, arguments or logs. If Browse lacks CrazyEgg, report it and use the card's URL.
+  On cancellation or missing private input, end the prompt with `aws-login --submit ID </dev/null`.
+  Without private input, leave manual `aws-login` to me.
+- Wait up to five minutes for the original process. Only after a verified renewal, retry the blocked read once.
+  Check the outcome before repeating any write. If the session was already ready, diagnose the original failure.
+  In unattended jobs, report the host and blocked step through the task's normal channel, without starting login.
 
 ## Scope
 

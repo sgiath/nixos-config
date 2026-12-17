@@ -17,7 +17,7 @@ Use the members the user names, always in each provider's native harness. Otherw
 | --- | --- | --- |
 | `codex` | `gpt-6.3-astra` | `reasoningEffort: high` |
 | `claudeAgent` | `claude-fable-5-2` | `effort: high` |
-| `antigravity` | `gemini-4-neon` | `thought_level: high` |
+| `antigravity` | `gemini-4-neon` | `thought_level: xhigh` |
 
 Resolve exact IDs and options with `orchestrator_capabilities`. If a member is unavailable, report it and ask how
 to proceed; do not substitute another model or harness.
