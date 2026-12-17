@@ -133,7 +133,7 @@ Nix changes take effect when Home Manager restarts the service.
 | `request_changes_threshold` | `30` | Minimum score of a posted or already open finding that requests changes (GitLab). |
 | `auto_settle` | `true` | Settle the T3 thread after posting or when nothing is posted. |
 | `note_template` | see `auto_review/note.py` | Top of every posted comment; variables below. |
-| `reviewer` | `codex` / `gpt-6.2-sol` / `high` | Provider instance, model, effort. |
+| `reviewer` | `antigravity` / `gemini-4-neon` / `xhigh` | Provider instance, model, effort. |
 | `max_concurrent` | `3` | Reviews running at once. |
 | `max_launches_per_day` | `null` | Launch cap per local day; `null` is unlimited. |
 | `review_timeout_minutes` | `120` | Active running time before a review fails. |
@@ -234,7 +234,7 @@ Body `{"template": "…"}`; renders it with a sample finding. Answers `{"markdow
 ### `GET /api/catalog`
 
 Provider instances, models and efforts T3 offers, for the reviewer pickers:
-`[{"provider": "codex", "label": "Codex", "models": [{"id": "gpt-6.2-sol", "label": "gpt-6.2-sol", "efforts": ["low", "medium", "high", "xhigh", "max", "ultra"]}]}]`.
+`[{"provider": "antigravity", "label": "Antigravity", "models": [{"id": "gemini-4-neon", "label": "Gemini 4 Neon", "efforts": ["low", "medium", "high", "xhigh"]}]}]`.
 
 ### `GET /api/reviews?view=active|history|failed&repo=<id>&limit=50&before=<id>`
 
@@ -248,7 +248,7 @@ superseded (newest first). `failed`: failed (newest first). Each item:
   "title": "…", "url": "https://gitlab.com/…/merge_requests/7627", "author": "someone",
   "head_sha": "…40 hex…", "base_sha": "…", "target": "main",
   "status": "running", "outcome": null,
-  "reviewer": {"provider": "codex", "model": "gpt-6.2-sol", "effort": "high"},
+  "reviewer": {"provider": "antigravity", "model": "gemini-4-neon", "effort": "xhigh"},
   "thread_url": "t3-thread://…", "dry_run": false,
   "queued_at": "…", "started_at": "…", "finished_at": null, "elapsed_seconds": 512,
   "limited_until": null, "error": null,
