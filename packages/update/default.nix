@@ -358,11 +358,11 @@ writeShellScriptBin "update" ''
 
   if [[ "$no_commit" == false ]]; then
     if [[ -n "$dirty" ]]; then
-      echo "Committing local changes with Claude (claude-haiku-5-5, 15 minute limit)..."
+      echo "Committing local changes with Claude (claude-sonnet-5-5, 15 minute limit)..."
       ${lib.getExe' coreutils "timeout"} --kill-after=30s 15m \
         ${lib.getExe llm-agents.claude-code} \
         --print \
-        --model claude-haiku-5-5 \
+        --model claude-sonnet-5-5 \
         --permission-mode bypassPermissions \
         --tools 'Bash,Read,Grep,Glob,Skill' \
         --allowedTools 'Bash(git:*),Read,Grep,Glob,Skill' \
