@@ -149,18 +149,11 @@ let
     runtimeInputs = [ pkgs.jq ];
     text = ''
       local_state="$HOME/.config/google-chrome/Local State"
-      profile="Default"
-      if [[ -r "$local_state" ]]; then
-        resolved="$(jq -r '
-          .profile.info_cache // {}
-          | to_entries
-          | (map(select(.value.name == "CrazyEgg" or ((.value.user_name // "") | endswith("@crazyegg.com")))) | .[0].key)
-            // empty
-        ' "$local_state" 2>/dev/null || true)"
-        if [[ -n "$resolved" ]]; then
-          profile="$resolved"
-        fi
-      fi
+      profile="$(jq -er '
+        .profile.info_cache | to_entries | map(select(.value.name == "CrazyEgg"))
+        | if length == 1 then .[0].key else empty end
+      ' "$local_state")" || { echo "CrazyEgg Chrome profile unavailable." >&2; exit 1; }
+      if [[ "$1" == --check ]]; then exit 0; fi
       # Detach so Python's webbrowser.GenericBrowser.open() returns immediately
       # and `aws login` can enter its localhost callback handler even if Chrome
       # was not already running.
@@ -172,64 +165,96 @@ let
     name = "aws-login";
     runtimeInputs = [
       awscli
+      pkgs.coreutils
+      pkgs.util-linux
       pkgs.jq
     ];
     text = ''
+      usage() {
+        printf 'Usage: aws-login [--agent] [--remote] | aws-login --submit ID < code-file\n'
+      }
+
+      if [[ "''${1:-}" == --submit ]]; then
+        [[ $# == 2 && $2 =~ ^[[:alnum:]]{10}$ ]] || { usage >&2; exit 2; }
+        fifo="$XDG_RUNTIME_DIR/aws-login.$2/code"
+        [[ -p "$fifo" ]] || { echo "No pending AWS login for this ID." >&2; exit 1; }
+        { head -n 1; printf '\nn\n'; } | timeout 5 dd of="$fifo" conv=nocreat,notrunc status=none
+        exit
+      fi
+
+      agent=false
       remote=${if config.sgiath.roles.desktop.enable then "false" else "true"}
-      while [[ $# -gt 0 ]]; do
-        case "$1" in
-          --remote)
-            remote=true
-            shift
-            ;;
-          -h|--help)
-            printf 'Usage: aws-login [--remote]\n'
-            exit 0
-            ;;
-          *)
-            printf 'Usage: aws-login [--remote]\n' >&2
-            printf "For other profiles or flags, run 'aws login' directly.\n" >&2
-            exit 2
-            ;;
+      for arg in "$@"; do
+        case "$arg" in
+          --agent) agent=true ;;
+          --remote) remote=true ;;
+          -h|--help) usage; exit 0 ;;
+          *) usage >&2; exit 2 ;;
         esac
       done
 
-      extra_args=(--profile crazyegg)
-      if [[ "$remote" == true ]]; then
-        extra_args+=(--remote)
+      unset AWS_PROFILE AWS_DEFAULT_PROFILE AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_CREDENTIAL_EXPIRATION
+      export AWS_PAGER=""
+      check_session() {
+        local arn identity
+        identity="$(timeout 20 aws --profile default --output json sts get-caller-identity)" || return 1
+        arn="$(jq -r '.Arn // empty' <<<"$identity")" || return 1
+        if [[ "$arn" != ${lib.escapeShellArg loginSessionArn} ]]; then
+          printf 'Unexpected AWS identity via [default]: %s\n' "$arn" >&2
+          return 1
+        fi
+        if ! "$agent"; then printf '%s\n' "$identity"; fi
+        timeout 20 aws --profile default iam get-account-summary >/dev/null
+      }
+
+      if "$agent"; then
+        exec 9>"$XDG_RUNTIME_DIR/aws-login.lock"
+        flock -n 9 || { echo "AWS login already in progress on this host." >&2; exit 1; }
+        if failure="$(check_session 2>&1)"; then
+          echo "CrazyEgg AWS session ready."
+          exit 0
+        fi
+        case "$failure" in
+          *"reauthenticate"*"aws login"*|*"ExpiredToken"*|*"AccessDenied"*"no identity-based policy allows"*"iam:GetAccountSummary"*) ;;
+          *) echo "''${failure:-AWS session check timed out.}" >&2; exit 1 ;;
+        esac
+      fi
+
       ${lib.optionalString config.sgiath.roles.desktop.enable ''
-        elif [[ -n "''${WAYLAND_DISPLAY:-}" || -n "''${DISPLAY:-}" ]]; then
-          export BROWSER=${lib.getExe crazyeggBrowser}
-        else
-          extra_args+=(--remote)
-      ''}fi
+        if ! "$remote"; then
+          if [[ -n "''${WAYLAND_DISPLAY:-}" || -n "''${DISPLAY:-}" ]] && \
+              ${lib.getExe crazyeggBrowser} --check; then
+            export BROWSER=${lib.getExe crazyeggBrowser}
+          else
+            remote=true
+          fi
+        fi
+      ''}
+      extra_args=(--profile crazyegg)
+      if "$remote"; then
+        extra_args+=(--remote)
+      fi
 
-      aws login "''${extra_args[@]}"
+      if "$agent" && "$remote"; then
+        dir="$(mktemp -d "$XDG_RUNTIME_DIR/aws-login.XXXXXXXXXX")"
+        trap 'rm -f "$dir/code"; rmdir "$dir"' EXIT
+        mkfifo -m 600 "$dir/code"
+        printf 'Private reply within 5 minutes: aws-login --submit %s < CODE_FILE\n' "''${dir##*.}"
+        timeout 300 aws login "''${extra_args[@]}" <>"$dir/code"
+      elif "$agent"; then
+        timeout 300 aws login "''${extra_args[@]}" </dev/null 9>&-
+      else
+        aws login "''${extra_args[@]}"
+      fi
 
-      clean_aws=(
-        env
-        -u AWS_PROFILE
-        -u AWS_DEFAULT_PROFILE
-        -u AWS_ACCESS_KEY_ID
-        -u AWS_SECRET_ACCESS_KEY
-        -u AWS_SESSION_TOKEN
-        -u AWS_CREDENTIAL_EXPIRATION
-        aws --profile default --output json
-      )
-      identity="$("''${clean_aws[@]}" sts get-caller-identity)"
-      printf '%s\n' "$identity"
-      actual_arn="$(printf '%s\n' "$identity" | jq -r '.Arn // empty')"
-      if [[ "$actual_arn" != ${lib.escapeShellArg loginSessionArn} ]]; then
-        printf 'Error: expected %s via [default], got %s\n' \
-          ${lib.escapeShellArg loginSessionArn} "''${actual_arn:-<none>}" >&2
+      if ! result="$(check_session 2>&1)"; then
+        echo "''${result:-AWS session check timed out.}" >&2
+        if [[ "$result" == *"AccessDenied"*"no identity-based policy allows"*"iam:GetAccountSummary"* ]]; then
+          echo "The browser may have reused an AWS session older than 8 hours. Sign out of the AWS Console before retrying." >&2
+        fi
         exit 1
       fi
-      if ! "''${clean_aws[@]}" iam get-account-summary >/dev/null; then
-        printf '%s\n' \
-          "Error: signed in as $actual_arn, but AdminMFA denied iam:GetAccountSummary." \
-          "Your browser may have reused an AWS Console session older than 8 hours; sign out in Chrome and run aws-login again." >&2
-        exit 1
-      fi
+      if "$agent"; then echo "CrazyEgg AWS session renewed and ready."; else echo "$result"; fi
     '';
   };
 in
