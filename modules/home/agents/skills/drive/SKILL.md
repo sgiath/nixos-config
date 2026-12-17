@@ -1,7 +1,6 @@
 ---
 name: drive
-disable-model-invocation: true
-description: "Manual only: /drive plan, replan, or a plan directory turns a spec note into ordered slices and drives eligible slices through worker threads. Never auto-trigger."
+description: "Trigger ONLY when the user invokes $drive / /drive or explicitly asks to plan, replan, or drive a plan of slices."
 ---
 
 # Drive a plan of slices
@@ -23,7 +22,7 @@ as a stopped worker to restart, an automatic replan, or a limitation that counts
 
 - **Spec**: Agent Notes in the repository, as usual. Decisions and architecture only, never progress.
 - **Plan**: `.agents/plans/<yyyy-mm-dd>-<topic>/` with `plan.md` and one `NN-<slug>.md` per slice, or `plans/<yyyy-mm-dd>-<topic>/` in a home repository (a checkout that holds no code and whose `AGENTS.md` says code lives in sibling repositories, such as `~/develop/crazyegg/home`) with `primary_repo` in `plan.md`. Format and templates: [plan format](references/plan-format.md). For tracked plans, only planning (on the default branch) and a slice's own PR edit these files. If the user or plan requires local artifacts, keep the plan, answers and spec unpublished; only the driver edits them and workers read absolute local paths. Do not copy them into implementation commits.
-- **Delivery state**: derived on every wake-up by [`scripts/plan-status <plan-dir>`](scripts/plan-status) from slice files, GitHub PRs or GitLab MRs on the exact slice branches, local branches, and the deploy check. Run it against the original absolute plan directory independently of worker checkouts. It does not read behavioral gate records. Never cache delivery state in the conversation or write progress into the repository.
+- **Delivery state**: derived on every wake-up by [`scripts/plan-status <plan-dir>`](scripts/plan-status) from slice files, GitHub PRs on the exact slice branches, local branches, and the deploy check. Run it against the original absolute plan directory independently of worker checkouts. It does not read behavioral gate records. Never cache delivery state in the conversation or write progress into the repository.
 - **State directory** (outside the repository, printed by `plan-status` as `state_dir`): `asked/NN.md` (questions and recommendations sent to the user), `answers/NN.md` (initial slice decisions), `deployed/NN` (deploy marker), `gates/NN.md` (driver-owned verification evidence and later gate decisions), `final-gate.md` (plan integration evidence), `traps.md` (friction workers hit, appended by workers), `tick-snapshot.json` (what the last tick saw, written only by `plan-status --record`).
 
 For each gate record, keep the acceptance claim, status (`passed`, `failed`, `blocked` or `pending`), applicable
@@ -92,8 +91,8 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
    reading threads or re-checking PRs. Otherwise check each open item against what it depends on (this status, gate
    records, answers, the PR or deploy it names), update or delete what is stale, and end with the inbox line (see
    the end of this section) and nothing else. Otherwise read `plan.md` and act on the listed `changes`;
-   read only the worker threads they name. The script chooses `gh` or `glab` from origin, uses explicit slice
-   `branch` values when present, and lists each slice's worker threads (`workers`, from `t3 thread list`) with
+   read only the worker threads they name. The script uses explicit slice
+   `branch` values when present and lists each slice's worker threads (`workers`, from `t3 thread list`) with
    status, latest run, item count and pending requests. When `workers` is null, find them with `t3_thread_list`
    (`titleContains: "<topic> NN"`). After the tick has acted on every change, run
    `scripts/plan-status <absolute-plan-dir> --record`; a tick that stops before recording sees the same changes
@@ -135,10 +134,7 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
      than restarting the slice. If the branch has no checkout, prepare one using native support for existing branches
      when available, otherwise Worktrunk, then bind the replacement to it. Do not create a replacement while another
      owner is active or ownership is uncertain. Apply the same retained-ID/ambiguous-launch recovery rules as step 8.
-4. **Slices in review**: an idle worker with an active T3 PR/MR watch or a running repository monitor
-   is waiting normally, not stopped early. For GitLab, use
-   [GitLab monitoring](../babysit-pr/references/gitlab-monitoring.md) to check that the monitor covers the task.
-   Read
+4. **Slices in review**: an idle worker with an active T3 PR watch is waiting normally, not stopped early. Read
    `list_thread_pull_requests` for its thread and its last messages; do not send it back merely because CI/review
    is pending. When every PR is merge-ready (all checks/reviewers complete and green, no unresolved actionable
    threads, Evidence present, the screenshot or recording required by PR policy for UI changes) and the worker handed it back, create one
@@ -170,7 +166,7 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
    absolute path in the worker prompt's home-repository line. Resume the same way with the existing checkout path.
    Retain the returned thread ID; a preparing launch is not a failed worker. After a lost/ambiguous response, inspect
    thread inventory before retrying; launch has no retry key. Post one line: `Started NN <title>: <thread link>`.
-   An explicit empty branch awaits its real issue/branch; do not invent one. Independent MRs awaiting review consume only the configured capacity, not a group barrier. For local artifacts, supply absolute plan/answer paths and scope in the launch context and forbid workers from publishing them. Use the repository's host workflow: GitLab repositories publish with their template, authenticated-user assignment and GitLab skills; do not route them through `gh` or GitHub-only publication steps.
+   An explicit empty branch awaits its real issue/branch; do not invent one. For local artifacts, supply absolute plan/answer paths and scope in the launch context and forbid workers from publishing them.
    Let the finish step decide whether a tick schedule remains necessary after this launch.
 9. **Traps**: after a slice is done, read `traps.md`. When it holds the same trap twice, or every five finished slices, propose permanent fixes the way the `retro` skill does (check, reviewer rule, steering edit, skill change, tooling), each with the exact file it touches, in one decision item. Skip traps that already have a `decided` line. Apply nothing; the user picks. Record each decision in `traps.md` as `- <date> decided: <trap> -> applied <commit>` or `-> declined`, and never propose a declined fix again.
 10. **Finish**: when `complete` is true, verify `gates/NN.md` and `final-gate.md` against current applicable evidence before claiming
