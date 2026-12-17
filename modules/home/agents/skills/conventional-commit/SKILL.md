@@ -12,7 +12,7 @@ Use `type(scope): subject`, with optional body and footer separated by blank lin
 - Types: `feat`, `fix`, `docs`, `test`, `refactor`, `perf`, `style`, `build`, `ci`, `chore`, unless the repo has another convention. Dependencies and lockfiles normally use `build`.
 - Choose a short lowercase scope and a specific imperative subject without a final period.
 - Add a body for non-obvious reasons, tradeoffs, migrations, or risks; wrap it readably. Use `BREAKING CHANGE:` for breaking-change detail when helpful.
-- Include `Fixes sc-12345` for a known Shortcut ticket, or `Fixes TEAM-123` for a known Linear issue instead. Use only IDs established in the request, branch, or context; otherwise omit the footer.
+- Include `Fixes sc-12345` for a known Shortcut ticket. Use only IDs established in the request, branch, or context; otherwise omit the footer.
 - Read [the specification](references/specs.md) for edge cases.
 
 ## Creating commits
