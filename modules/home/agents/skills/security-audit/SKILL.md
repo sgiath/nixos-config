@@ -1,6 +1,6 @@
 ---
 name: security-audit
-description: Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts.
+description: "Trigger ONLY when the user explicitly asks for a security audit, pen test, or full codebase/service vulnerability review (or invokes $security-audit / /security-audit). Do not load for routine PR/code reviews or delegated review subagents."
 ---
 
 # Security Audit
@@ -9,7 +9,7 @@ Find vulnerabilities that violate a real trust boundary, then give owners the so
 
 ## Operating modes
 
-This skill is guidance by default. Loading it does not authorize the complete audit workflow or file creation.
+This skill is guidance by default. Loading it does not authorize the complete audit workflow or file creation. Do not load this skill for routine PR/code reviews or delegated review subagents whose brief already states their scope.
 
 - **Guidance mode**: For security questions, focused reviews, methodology, triage, or investigation of specific findings, use only the relevant parts of this skill. Do not automatically run all six phases, create an output directory, or write audit artifacts. You may launch focused agents when useful; they return results to the current task.
 - **Full audit mode**: Use the complete workflow when the user explicitly asks to audit or pen-test a codebase, asks for a full, comprehensive, or end-to-end security review, or requests report artifacts. Run all six phases and write the files defined below.

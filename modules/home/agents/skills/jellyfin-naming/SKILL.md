@@ -1,7 +1,6 @@
 ---
 name: jellyfin-naming
-description: "Use when renaming or moving movies, TV series, or music for Jellyfin matching."
-disable-model-invocation: true
+description: "Trigger ONLY when renaming or moving movies, TV series, or music for Jellyfin matching (or invoking $jellyfin-naming / /jellyfin-naming)."
 ---
 
 # Jellyfin naming

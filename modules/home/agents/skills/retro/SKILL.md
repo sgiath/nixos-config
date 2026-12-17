@@ -1,7 +1,6 @@
 ---
 name: retro
-description: "Use for /retro or an explicit request for a retrospective on one or more agent sessions."
-disable-model-invocation: true
+description: "Trigger ONLY when the user invokes $retro / /retro or explicitly asks for a retrospective on one or more agent sessions."
 ---
 
 # Retro
@@ -10,37 +9,15 @@ Review agent sessions and propose changes to the agent's **environment** that ma
 
 ## 1. Read the sessions
 
-Default to the current session when the user names none. Otherwise find the requested sessions by project directory,
-date, or topic. Inside T3, start with its thread search/read tools: resolve the project, search titles/content, then
-read the matching durable timelines, including relevant tool activity and child work. Paginate with the returned
-cursor/position and recover truncated item text before drawing conclusions. Search is bounded to active threads and
-is not exhaustive: use filtered/paginated thread lists (including settled threads when relevant) to broaden coverage.
-Use provider session files when T3 history lacks needed tool evidence or the requested work happened outside T3;
-deduplicate mirrored transcripts by task, timestamps and message evidence. Session stores:
+Default to the current session when the user names none. Otherwise find the requested sessions by project directory, date, or topic:
 
-- Claude Code: `~/.claude/projects/<cwd-with-dashes>/*.jsonl`. Sessions of the retired Remote account
-  (`~/.claude-remote`, `~/.codex-remote`) survive only in the agent archive (`archive.raw`, account `.claude-remote`/`.codex-remote`).
-  `-tmp-t3code-claude-title-*` and `--t3-worktrees-*` sessions outside T3's provider IDs are title and branch
-  generators: skip them.
-- oh-my-pi: `~/.omp/agent/sessions/<cwd-slug>/` (default profile) and `~/.omp/profiles/<profile>/agent/sessions/<cwd-slug>/` (for example `crazyegg`, `remote`); check every profile, since one project can have sessions in several
-- Codex: `~/.codex/sessions/<yyyy>/<mm>/<dd>/*.jsonl` and `~/.codex/archived_sessions/` (cold ones as `.jsonl.zst`)
-- pi: `~/.pi/agent/sessions/<cwd-slug>/`
-- T3 Code threads: search and read them with the T3 thread tools. For a week or more of history, enumerate threads
-  from the state database read-only instead of paging large `t3_thread_list` results:
-  `python3 -I` with `sqlite3.connect('file:$HOME/.t3/userdata/statev2.sqlite?mode=ro', uri=True)`, tables
-  `orchestration_v2_projection_threads` (project, title, created/updated, `payload_json.lineage` for parent and
-  subagent links), `orchestration_v2_projection_messages` and `orchestration_v2_projection_turn_items`
-- Vesta's T3 Code threads, which hold the scheduled triage runs: its database is not on this machine. Snapshot it with
-  the SQLite backup API over `ssh vesta` (a plain copy of a live database can be inconsistent), copy the snapshot here and
-  read it the same way; `scheduled_tasks` there holds the triage prompts. Remove the snapshot from Vesta afterwards.
+- **Start with skill://agent-archive (ClickHouse on Vesta)** for cross-host session history across all harnesses (`agents.sessions`, `agents.requests`, `agents.tool_calls`, `agents.commands`, and `archive.raw` for verbatim records). Do not crawl local provider JSONL trees when the archive covers the window.
+- **T3 Code threads:** use T3's thread search/read tools for active threads (paginate with the cursor and recover truncated text). For a week or more of T3 history, or activity from the last ~90 minutes not yet in ClickHouse, query `~/.t3/userdata/statev2.sqlite` read-only with `python3 -I` (`sqlite3.connect('file:$HOME/.t3/userdata/statev2.sqlite?mode=ro', uri=True)`): tables `orchestration_v2_projection_threads` (project, title, created/updated, `payload_json.lineage`), `orchestration_v2_projection_messages` (`payload_json.createdBy`), `orchestration_v2_projection_turn_items`, and `scheduled_tasks`.
+- **Vesta's T3 Code threads** (scheduled triage runs): snapshot its SQLite DB with the SQLite backup API over `ssh vesta` (never plain-copy a live DB), copy the snapshot locally, inspect it the same way, and delete the snapshot on Vesta afterwards.
 
-Worktree checkouts get their own directory slug (`core_v2.feat-x`), so include them when collecting a project's
-sessions. For large sets, split sessions between subagents that return findings with thread ID/item or session
-path and message evidence; read transcripts, not just final summaries. Supply explicit source IDs/paths and read-only
-briefs. In T3, async delegated completion wakes the parent; yield instead of polling. Do not create top-level review
-threads merely to delegate a retrospective.
+Worktree checkouts get their own directory slug (`core_v2.feat-x`), so include them when collecting a project's sessions. For large sets, split sessions between read-only subagents that return findings with thread ID/item or session ID and message/tool-call evidence; read transcripts, not just final summaries. Yield for async delegated completion instead of polling; do not create top-level threads merely to delegate a retrospective.
 
-Also read the steering the session ran under: the global `AGENTS.md` (source: `~/nixos/modules/home/agents/AGENTS.md`), the repository `AGENTS.md`/`CLAUDE.md`, the skills it loaded (source: `~/nixos/modules/home/agents/skills/`, or `.agents/skills/` in the CrazyEgg home repository `~/develop/crazyegg/home/`), and the repository's check commands and CI workflows.
+Also read the steering the session ran under: global `AGENTS.md` (`~/nixos/modules/home/agents/AGENTS.md`), repository `AGENTS.md`/`CLAUDE.md`, loaded skills (`~/nixos/modules/home/agents/skills/` and `~/develop/crazyegg/home/.agents/skills/`), and the repository's check commands and CI workflows.
 
 ## 2. Look for candidates
 

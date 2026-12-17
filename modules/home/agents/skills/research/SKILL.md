@@ -1,14 +1,12 @@
 ---
 name: research
-disable-model-invocation: true
-description: "Manual only: invoke /research or explicitly ask to research a question and save a source-cited repository note. Never auto-trigger for routine lookups or delegated triage subagents."
+description: "Trigger ONLY when the user invokes $research / /research or explicitly asks to research a question and save a source-cited repository note. Do not load for routine lookups or delegated triage subagents."
 ---
 
 # Research a question and save a source-cited note
 
-Run ONLY when the user invokes `/research` or explicitly asks to research a question and save a source-cited
-repository note. Never select this skill automatically for routine lookups or delegated triage subagents. Preserve
-`disable-model-invocation: true` in this skill's frontmatter when maintaining it.
+Run ONLY when the user invokes `$research` / `/research` or explicitly asks to research a question and save a source-cited
+repository note. Never select this skill automatically for routine lookups or delegated triage subagents.
 
 For research that is a step in a larger implementation/investigation, use skill://verified-work's existing gates
 and handoff record. Save the note requested here without turning a hypothesis into a verified diagnosis or starting
