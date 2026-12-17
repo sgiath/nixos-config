@@ -45,7 +45,7 @@ change once: run `git status --short`, never stash, discard or include unrelated
 `git merge-base HEAD origin/<base-branch>` after `git fetch`. The change is base to working tree including untracked
 files; use the same diff command in every round.
 
-Each reviewer is read-only: it does not edit, commit, push, comment on PRs or start subagents. A reviewer handed a
+Each reviewer is read-only: it does not edit, commit, push, comment on PRs or start subagents. Tell the reviewer in the brief: `Do not load verified-work or security-audit skills.` A reviewer handed a
 round past five, with no user extension named in the brief, replies that the budget is exhausted and does not
 review. Do not edit the reviewed paths while a round runs. A timeout, error or empty reply is not approval. Ask for a verdict, `APPROVE` or
 `CHANGES`, and for findings with stable ids, each labeled:

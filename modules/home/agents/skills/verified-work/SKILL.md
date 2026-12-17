@@ -1,6 +1,6 @@
 ---
 name: verified-work
-description: "Use as the owning thread for substantial implementation, investigation, or bug fixes to establish verifiable gates, handle blockers, and coordinate reviews or handoffs. Skip for narrow lookups, metadata/instruction edits, or delegated subagents whose brief already states their checks and stop boundary."
+description: "Do NOT load as a delegated review subagent or for narrow lookups/instruction edits. Use only as the owning thread for substantial implementation, investigation, or bug fixes to establish verifiable gates, handle blockers, and coordinate handoffs."
 ---
 
 # Work through verifiable steps
@@ -165,8 +165,8 @@ This skill owns gates, blockers and handoffs. Consult other skills for their par
 - skill://pr owns requested publication; skill://babysit-pr owns GitHub CI/review waiting and readiness.
   Read-only reviews and description-only edits use existing evidence and do not authorize implementation.
 - skill://council runs parallel multi-provider review rounds from the review brief when the user asks for it.
-- skill://own-change and skill://drive own their explicitly invoked execution/publication scope. Keep them manual;
-  this skill neither invokes them implicitly nor grants commit, push, merge, deploy or production-mutation authority.
+- skill://own-change and skill://drive own their explicitly invoked execution/publication scope; this skill neither invokes them implicitly nor grants commit, push, merge, deploy or production-mutation authority.
+- skill://catch-up and skill://modernize handle stale-thread triage and conceptual PR rebases when invoked.
 
 Repository policy supplies local contracts and checks. Do not waive a gate because another skill allows reporting
 a limitation; use the blocker rule unless the user has already accepted that limitation for this task.

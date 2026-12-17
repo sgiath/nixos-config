@@ -67,18 +67,10 @@ SSH there.
     **GPT-6.1 Terra**, **GPT-6 Luna**, **Grok 4.7**, **Gemini 4 Carbon**, **Claude Haiku 5.5**, or **Claude Sonnet
     5.5** for coding or review (Sonnet 5.5 at `low` effort is only for fast lightweight text/title generation; never
     use it at high/max reasoning).
-- Review rounds have a budget: three rounds, five only while an evidenced blocker or real in-scope bug stays open
-  in security, permissions, data loss or state/concurrency, or when I extend it. When the budget ends without
-  approval, stop and hand the open items to me. Reviewer approval is not a gate to loop on until it passes, and an
-  exhausted budget is not approval. Read `verified-work`'s review rounds before starting a second round. As a
-  reviewer, when a brief names a round past five and no extension from me, say so and return without reviewing.
-- Judge every review finding and its proposed fix before acting on it; a finding is a claim, not an order. Weigh
-  it against the request, the task's scope and how the codebase already works. Decline scope creep, rare cases and
-  nits in one line. A real finding does not make the reviewer's fix the right one: reject a fix that is poor
-  design and look for the change that removes the problem (delete the code, move the decision into the code that
-  owns the value, use a structured field) instead of adding the guard the reviewer described. When successive
-  rounds keep finding new instances of the same problem, the design is wrong: stop patching, then redesign or ask
-  me.
+- Review rounds follow `verified-work`'s `independent-review.md` contract: budget 3 rounds (5 only for open security,
+  permissions, data-loss, or state/concurrency bugs, or on my extension; reviewers stop past 5). Judge every finding
+  and proposed fix critically against scope, decline nits/scope creep in one line, prefer fixes that remove the
+  problem over adding guards, and stop patching to redesign or ask me when successive rounds hit the same flaw.
 - Security reviews use cybersecurity-enabled models: **Mythos 5.2** (Claude Code, `claude-mythos-5-2`, `high`
   effort) for cybersecurity-sensitive plans and complex security-critical code, and **Daybreak Blue** (Codex,
   `gpt-daybreak-blue-latest`, `high` reasoning effort; CLI `codex -m gpt-daybreak-blue-latest`) for routine
@@ -139,15 +131,10 @@ Prefer directly exposed host tools (including T3 and local Blender tools) and th
 Every other integration, including Slack, lives in `executor`: discover it with executor's tool search instead of
 looking for a direct tool, and search there before declaring a capability unavailable.
 
-When using Browse (exposed through `executor` as plain browser tools), call its `status` tool to discover
-connected browser profiles and select the `browser` explicitly when opening a tab (`tabs` with `action: "new"`, or
-`navigate` without a tab). My profiles are `Personal` (Chromium), `CrazyEgg` (Google Chrome), and `Remote` (Google
-Chrome). Choose the profile from the task or repository: CrazyEgg work uses `CrazyEgg`, Remote work uses `Remote`,
-and personal work uses `Personal`. The model provider does not determine the browser profile. Never rely on the
-default browser or silently fall back to another profile. If the intended profile is unavailable, report it; if the
-choice is unclear, ask before using a logged-in profile. Pass the returned `tab` to every page operation. A tab
-stays in its profile; open a new tab when changing profiles. Tabs in the same profile share its logins and cookies.
-Close the tabs you opened when finished.
+When using Browse (exposed through `executor`), call `status` to list connected profiles and pass `browser`
+explicitly when opening a tab: `CrazyEgg` (Google Chrome) for CrazyEgg work, `Personal` (Chromium) for personal
+work. Never fall back silently to another profile (report if unavailable; ask if unclear). Pass the returned `tab` to
+every page call and close tabs you opened when done.
 
 Never use Codegraph when working on Elixir, including Elixir code in mixed-language repositories.
 Use `rg` and read the source directly instead; Codegraph does not support Elixir.
@@ -163,32 +150,12 @@ then read the stored thread or task back to confirm. Scheduled tasks start a fre
 (`bindToCurrentThread=false`) unless I ask for runs to continue a thread; T3 then stores a `main`-based worktree
 that the scheduler tools cannot change, so in a repository without `main` check the stored workspace afterwards.
 
-CrazyEgg work starts in the home repository `~/develop/crazyegg/home/` (T3 project `crazyegg`); its `AGENTS.md` says where
-projects, task state, the wiki and machine notes live, and its `.agents/skills/` holds `work-state`.
+CrazyEgg work starts in `~/develop/crazyegg/home/` (T3 project `crazyegg`); its `AGENTS.md` documents projects,
+task state, the wiki, AWS sign-in (`aws-login --agent`), machine notes, and CrazyEgg skills (`work-state`, `inbox`).
 
 Machine-local facts about a repository (local services, ports, environment quirks) live in
 `~/.agents/local/<repository>.md`, or `~/develop/crazyegg/home/local/<hostname>/<repository>.md` for CrazyEgg repositories. Read it when
 it exists, and record such facts there rather than in a harness-specific memory.
-
-CrazyEgg AWS: bare `aws` (default credential chain) bridges to the `crazyegg` `aws login` session via
-`credential_process` (`~/nixos/modules/home/work/aws.nix`), and `crazyegg-agent` assumes `agents-readonly` from it.
-`awsp` does not exist here, so ignore repository docs that ask for `awsp crazyegg`. Sessions are per host.
-If login credentials are missing or expired, or an unexpected denial suggests the 8 h AdminMFA limit, run
-`aws-login --agent` on the affected host yourself in a resumable shell command. It checks identity and access
-first. Keep the original profile and permissions. Never log out, change identity or retry an unrelated denial.
-
-- On desktop it opens CrazyEgg Chrome. Tell me which host needs the YubiKey and wait for the browser callback.
-- For a private reply (headless Vesta or `--agent --remote`), keep that process running. Open its
-  `https://us-east-1.signin.aws.amazon.com/v1/authorize?` URL in the connected CrazyEgg profile via Browse as
-  above. Leave sign-in to me. Never inspect the page or read the code. Immediately call T3 `request_secret`
-  with that URL, the host, label "AWS authorization code", `delivery: "file"` and `timeoutMs: 240000`.
-  Run the printed `aws-login --submit ID < CODE_FILE` on the same host with the returned file as stdin.
-  Never paste a code in chat, arguments or logs. If Browse lacks CrazyEgg, report it and use the card's URL.
-  On cancellation or missing private input, end the prompt with `aws-login --submit ID </dev/null`.
-  Without private input, leave manual `aws-login` to me.
-- Wait up to five minutes for the original process. Only after a verified renewal, retry the blocked read once.
-  Check the outcome before repeating any write. If the session was already ready, diagnose the original failure.
-  In unattended jobs, report the host and blocked step through the task's normal channel, without starting login.
 
 ## Scope
 
