@@ -16,7 +16,10 @@ as needed and inspect the actual served artifact; do not invent a version endpoi
 
 Establish each check's starting state before the attempt, using isolated seeded identities and
 records where available. Do not change another run's shared settings or fixtures. Identify local
-receivers for external effects and retain any limits caused by substituted dependencies.
+receivers for external effects and retain any limits caused by substituted dependencies. When
+running a disposable `Xvfb` on a live Wayland/Xwayland desktop, pick an explicit unused high
+display number (such as `:99` after checking `/tmp/.X11-unix` and `/tmp/.X*-lock`) rather than
+`:0` or `-displayfd`, which can unlink the host's live `X0` socket on exit.
 
 ## Brief and run the checks
 

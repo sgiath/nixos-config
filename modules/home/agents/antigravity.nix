@@ -44,7 +44,7 @@
         run rm -f "$skillsDir"
       fi
       run mkdir -p "$skillsDir"
-      run ${lib.getExe pkgs.rsync} -aL --delete --chmod=u+w ${lib.escapeShellArg "${./skills}/"} "$skillsDir/"
+      run ${lib.getExe pkgs.rsync} -aL --checksum --delete --chmod=u+w ${lib.escapeShellArg "${./skills}/"} "$skillsDir/"
     '';
   };
 }

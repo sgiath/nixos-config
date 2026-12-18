@@ -20,8 +20,8 @@ let
   # Proxy models answer helper calls (titles, summaries, web search,
   # permission review) so no tool falls back to its native account.
   defaults = {
-    model = "gpt-6.2-sol";
-    helper = "gpt-6-luna";
+    model = "claude-opus-5-5";
+    helper = "claude-sonnet-5-5";
   };
 
   jq = lib.getExe pkgs.jq;

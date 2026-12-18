@@ -131,10 +131,15 @@ Prefer directly exposed host tools (including T3 and local Blender tools) and th
 Every other integration, including Slack, lives in `executor`: discover it with executor's tool search instead of
 looking for a direct tool, and search there before declaring a capability unavailable.
 
-When using Browse (exposed through `executor`), call `status` to list connected profiles and pass `browser`
-explicitly when opening a tab: `CrazyEgg` (Google Chrome) for CrazyEgg work, `Personal` (Chromium) for personal
-work. Never fall back silently to another profile (report if unavailable; ask if unclear). Pass the returned `tab` to
-every page call and close tabs you opened when done.
+When using Browse (exposed through `executor`, NOT T3's `preview_open` which only has Default/Incognito), call
+`status` to list connected profiles and pass `browser` explicitly when opening a tab: `CrazyEgg` (Google Chrome) for
+CrazyEgg work, `Personal` (Chromium) for personal work. Never fall back silently to another profile (report if
+unavailable; ask if unclear). Pass the returned `tab` to every page call and close tabs you opened when done. Do not
+pass `timeoutSeconds > 45` to `browse_mcp.handoff` (Executor's 60 s tool timeout kills longer waits with an internal
+error); for interactive sign-ins, open the tab and ask me in chat instead.
+
+When a thread starts from a bare link (Slack, Honeybadger, Shortcut, GitHub) and T3 gave it a generic placeholder title,
+rename it with `t3_thread_update` (`action: 'rename'`) as soon as you read the linked item.
 
 Never use Codegraph when working on Elixir, including Elixir code in mixed-language repositories.
 Use `rg` and read the source directly instead; Codegraph does not support Elixir.

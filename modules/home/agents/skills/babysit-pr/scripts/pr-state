@@ -130,7 +130,10 @@ def main():
     new = current_state(owner, repo, number)
     changes = describe(json.loads(path.read_text()) if path.is_file() else None, new)
     if not changes:
-        next_step = "Nothing changed: end the turn now with no message and no further tool calls."
+        next_step = (
+            "Nothing changed: end the turn now with no message and no further tool calls "
+            "(or a minimal `No changes.` on harnesses such as Antigravity that reject empty assistant turns)."
+        )
         print(json.dumps({"changed": False, "changes": [], "next_step": next_step, **new}, indent=2))
         return
     state_root.mkdir(parents=True, exist_ok=True)

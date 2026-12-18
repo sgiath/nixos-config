@@ -6,7 +6,17 @@
 }:
 {
   config = lib.mkIf config.sgiath.agents.enable {
-    home.file.".agents/skills".source = ./skills;
+    # Copy real files into `~/.agents/skills` (matching `antigravity.nix`) so
+    # Antigravity's `read_file` can read explicit `~/.agents/skills/...` paths
+    # without hitting its `/nix/store/` symlink protection block.
+    home.activation.agentSkills = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+      skillsDir=${lib.escapeShellArg "${config.home.homeDirectory}/.agents/skills"}
+      if [[ -L $skillsDir ]]; then
+        run rm -f "$skillsDir"
+      fi
+      run mkdir -p "$skillsDir"
+      run ${lib.getExe pkgs.rsync} -aL --checksum --delete --chmod=u+w ${lib.escapeShellArg "${./skills}/"} "$skillsDir/"
+    '';
     home.sessionVariables.GROK_SANDBOX = "off";
 
     home.packages = [
