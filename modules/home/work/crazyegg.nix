@@ -16,6 +16,8 @@ in
       # boat.dev sandboxes for ephemeral dev environments (sc-85759); the home
       # repository's bin/boat-task drives it.
       pkgs.sgiath.boat
+      pkgs.kubectl
+      (lib.hiPrio (pkgs.python3.withPackages (ps: [ ps.boto3 ])))
     ]
     ++ lib.optionals config.sgiath.roles.desktop.enable [
       pkgs.google-chrome
