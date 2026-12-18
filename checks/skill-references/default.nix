@@ -10,6 +10,7 @@ let
   src = lib.fileset.toSource {
     root = ../..;
     fileset = lib.fileset.unions [
+      ../../modules/home/agents/AGENTS.md
       ../../modules/home/agents/scripts/check-skill-references.py
       ../../modules/home/agents/skills
       ../../.agents/skills
@@ -17,6 +18,8 @@ let
   };
 in
 runCommand "skill-references" { nativeBuildInputs = [ python3 ]; } ''
-  python3 ${src}/modules/home/agents/scripts/check-skill-references.py ${src}/.agents/skills
+  python3 ${src}/modules/home/agents/scripts/check-skill-references.py \
+    ${src}/.agents/skills \
+    ${src}/modules/home/agents/AGENTS.md
   touch $out
 ''

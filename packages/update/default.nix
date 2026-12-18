@@ -4,6 +4,7 @@
   coreutils,
   gnutar,
   nixfmt,
+  python3,
   writeShellScript,
   writeShellScriptBin,
   llm-agents,
@@ -358,11 +359,12 @@ writeShellScriptBin "update" ''
 
   if [[ "$no_commit" == false ]]; then
     if [[ -n "$dirty" ]]; then
-      echo "Committing local changes with Claude (claude-sonnet-5-5, 15 minute limit)..."
+      echo "Committing local changes with Claude (claude-sonnet-5-5, low effort, 15 minute limit)..."
       ${lib.getExe' coreutils "timeout"} --kill-after=30s 15m \
         ${lib.getExe llm-agents.claude-code} \
         --print \
         --model claude-sonnet-5-5 \
+        --effort low \
         --permission-mode bypassPermissions \
         --tools 'Bash,Read,Grep,Glob,Skill' \
         --allowedTools 'Bash(git:*),Read,Grep,Glob,Skill' \
@@ -370,7 +372,7 @@ writeShellScriptBin "update" ''
         >"$work/claude.log" 2>&1 <<'EOF'
   The user ran their `update` command, which asks you to commit every pending change in this Git worktree before it pushes and deploys. Commit all of them, including changes you did not make; this request overrides any instruction to commit only your own changes.
 
-  Load the conventional-commit skill to split the changes into logical commits and write their messages, and the write-as-sgiath skill for the wording. Inspect the changes with git status and git diff. For each commit, stage explicit paths and run `git commit --signoff`. Keep the configured commit signing: never pass --no-gpg-sign or override signing settings. Do not edit, revert, discard, stash or reformat any file, do not amend or rewrite existing commits, and do not push. Finish when `git status --porcelain` prints nothing. If you cannot commit a change, stop and explain why.
+  Load the conventional-commit skill to split the changes into logical commits and write their messages, and the write-as-sgiath skill for the wording. Inspect the changes with git status and git diff. Keep every commit buildable and check-clean: never split deleting or renaming a file or skill from the commit that updates its references, and verify every commit subject matches the direction (`+` added vs `-` removed) of its staged diff. For each commit, stage explicit paths and run `git commit --signoff`. Keep the configured commit signing: never pass --no-gpg-sign or override signing settings. Do not edit, revert, discard, stash or reformat any file, do not amend or rewrite existing commits, and do not push. Finish when `git status --porcelain` prints nothing. If you cannot commit a change, stop and explain why.
   EOF
       agent_status=$?
       if ((agent_status == 124)); then
@@ -408,6 +410,27 @@ writeShellScriptBin "update" ''
         fi
       done
       git --no-pager log --oneline "$head..HEAD"
+    fi
+    if upstream="$(git rev-parse --verify --quiet '@{upstream}' 2>/dev/null)"; then
+      for commit in $(git rev-list "$upstream..HEAD"); do
+        if git diff-tree -m --no-commit-id --name-only -r "$commit" \
+          | grep -qE '^(modules/home/agents/(skills/|AGENTS\.md)|\.agents/skills/)'; then
+          commit_tree="$work/commit-$commit"
+          mkdir -p "$commit_tree"
+          git archive "$commit" | ${lib.getExe gnutar} -x -C "$commit_tree"
+          check_targets=()
+          [[ -d "$commit_tree/modules/home/agents/skills" ]] && check_targets+=("$commit_tree/modules/home/agents/skills")
+          [[ -d "$commit_tree/.agents/skills" ]] && check_targets+=("$commit_tree/.agents/skills")
+          [[ -f "$commit_tree/modules/home/agents/AGENTS.md" ]] && check_targets+=("$commit_tree/modules/home/agents/AGENTS.md")
+          if ((''${#check_targets[@]})) \
+            && ! ${lib.getExe python3} ${../../modules/home/agents/scripts/check-skill-references.py} \
+              --no-default-global "''${check_targets[@]}" >"$work/skill-check-$commit.log" 2>&1; then
+            cat "$work/skill-check-$commit.log" >&2
+            echo "Outgoing commit $commit has broken skill references; not pushing or deploying" >&2
+            exit 1
+          fi
+        fi
+      done
     fi
     git push
   fi

@@ -11,8 +11,11 @@ def check_catalogs(roots):
     errors = []
     files = set()
     for root in roots:
+        if root.is_file():
+            files.add(root)
+            continue
         if not root.is_dir():
-            errors.append(f"{root}: skill catalog not found")
+            errors.append(f"{root}: skill catalog or file not found")
             continue
         files.update(root.rglob("*.md"))
         for path in root.rglob("SKILL.md"):
@@ -44,10 +47,15 @@ def check_catalogs(roots):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("catalogs", nargs="*", type=Path, help="additional project or plugin skill catalogs")
+    parser.add_argument(
+        "--no-default-global",
+        action="store_true",
+        help="do not implicitly include the global skills catalog next to this script",
+    )
+    parser.add_argument("catalogs", nargs="*", type=Path, help="skill catalogs or standalone markdown files")
     args = parser.parse_args()
-    global_catalog = Path(__file__).resolve().parents[1] / "skills"
-    roots = list(dict.fromkeys(root.resolve() for root in [global_catalog, *args.catalogs]))
+    default_roots = [] if args.no_default_global else [Path(__file__).resolve().parents[1] / "skills"]
+    roots = list(dict.fromkeys(root.resolve() for root in [*default_roots, *args.catalogs]))
     skills, errors = check_catalogs(roots)
     if errors:
         print("\n".join(errors))
