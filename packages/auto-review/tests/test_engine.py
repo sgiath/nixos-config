@@ -564,6 +564,7 @@ class DedupAndFailureTest(EngineCase):
         self.assertFalse(self.row(review_id)["settled"])
         self.assertEqual(self.t3.settles, [])
         self.assertEqual(len(self.t3.launches), 1)
+        self.assertIn(thread_id, [t for t, _ in self.t3.stops])
         self.assertTrue(self.notify.calls)
 
     def test_error_verdict_fails_and_does_not_settle(self):

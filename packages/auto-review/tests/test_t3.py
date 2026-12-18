@@ -128,3 +128,96 @@ class UsageLimitReadTest(unittest.TestCase):
                         {"items": [{"type": "error", "text": message}]}]):
                     state = client.read("thread-1")
                 self.assertEqual((state.status, state.limit_reset), ("limited", None))
+
+    def test_antigravity_quota_error_reads_relative_reset_from_assistant_message(self):
+        from datetime import UTC, datetime
+
+        client = T3Client()
+        fixed_now = datetime(2026, 12, 17, 14, 0, 25, tzinfo=UTC)
+        items = [
+            {"type": "assistant_message", "runId": "run-1",
+             "text": "⚠ Individual quota reached. Please upgrade your subscription to increase your limits. Resets in 3h14m41s."},
+            {"type": "error", "runId": "run-1",
+             "text": "You have reached your Antigravity quota for this period."},
+        ]
+        with patch.object(client, "_call", side_effect=[
+                {"thread": {"status": "failed"}},
+                {"items": items}]), \
+             patch("auto_review.t3.datetime") as fake_dt:
+            fake_dt.now.return_value = fixed_now
+            state = client.read("thread-1")
+        self.assertEqual(state.status, "limited")
+        self.assertEqual(state.limit_reset, "2026-12-17T17:15:06Z")
+
+    def test_non_limit_error_is_not_turned_into_limited_by_earlier_assistant_warning(self):
+        client = T3Client()
+        items = [
+            {"type": "assistant_message", "runId": "run-1",
+             "text": "⚠ Individual quota reached. Resets in 3h14m41s."},
+            {"type": "error", "runId": "run-2", "text": "provider crashed"},
+        ]
+        with patch.object(client, "_call", side_effect=[
+                {"thread": {"status": "failed"}},
+                {"items": items}]):
+            state = client.read("thread-1")
+        self.assertEqual(state.status, "failed")
+        self.assertEqual(state.error, "provider crashed")
+
+    def test_relative_reset_anchors_to_warning_timestamp_not_poll_time(self):
+        from datetime import UTC, datetime
+
+        poll_time = datetime(2026, 12, 17, 18, 0, 0, tzinfo=UTC)
+        for warning_ts in ("2026-12-17T14:00:00Z", "2026-12-17T15:00:00+01:00"):
+            with self.subTest(warning_ts=warning_ts):
+                client = T3Client()
+                items = [
+                    {"type": "assistant_message", "runId": "run-1", "updatedAt": warning_ts,
+                     "text": "⚠ Individual quota reached. Resets in 3h."},
+                    {"type": "error", "runId": "run-1", "updatedAt": "2026-12-17T14:00:05Z",
+                     "text": "You have reached your Antigravity quota for this period."},
+                ]
+                with patch.object(client, "_call", side_effect=[
+                        {"thread": {"status": "failed", "latestRunId": "run-1", "updatedAt": "2026-12-17T14:00:05Z"}},
+                        {"items": items}]), \
+                     patch("auto_review.t3.datetime") as fake_dt:
+                    fake_dt.now.return_value = poll_time
+                    fake_dt.fromisoformat.side_effect = datetime.fromisoformat
+                    state = client.read("thread-1")
+                self.assertEqual(state.status, "limited")
+                self.assertEqual(state.limit_reset, "2026-12-17T17:00:00Z")
+
+    def test_nullable_error_run_id_uses_latest_run_id_and_ignores_earlier_run_warning(self):
+        from datetime import UTC, datetime
+
+        client = T3Client()
+        items = [
+            {"type": "assistant_message", "runId": "run-1", "updatedAt": "2026-12-17T10:00:00Z",
+             "text": "⚠ Individual quota reached. Resets in 3h."},
+            {"type": "error", "runId": "run-1", "updatedAt": "2026-12-17T10:00:05Z",
+             "text": "You have reached your Antigravity quota for this period."},
+            {"type": "error", "runId": None, "updatedAt": "2026-12-17T15:00:00Z",
+             "text": "You have reached your Antigravity quota for this period."},
+        ]
+        with patch.object(client, "_call", side_effect=[
+                {"thread": {"status": "failed", "latestRunId": "run-2", "updatedAt": "2026-12-17T15:00:00Z"}},
+                {"items": items}]), \
+             patch("auto_review.t3.datetime") as fake_dt:
+            fake_dt.now.return_value = datetime(2026, 12, 17, 15, 0, 10, tzinfo=UTC)
+            fake_dt.fromisoformat.side_effect = datetime.fromisoformat
+            state = client.read("thread-1")
+        self.assertEqual(state.status, "limited")
+        self.assertIsNone(state.limit_reset)
+
+    def test_missing_error_and_latest_run_id_declines_ambiguous_warning(self):
+        client = T3Client()
+        items = [
+            {"type": "assistant_message", "runId": "run-1", "updatedAt": "2026-12-17T10:00:00Z",
+             "text": "⚠ Individual quota reached. Resets in 3h."},
+            {"type": "error", "text": "You have reached your Antigravity quota for this period."},
+        ]
+        with patch.object(client, "_call", side_effect=[
+                {"thread": {"status": "failed"}},
+                {"items": items}]):
+            state = client.read("thread-1")
+        self.assertEqual(state.status, "limited")
+        self.assertIsNone(state.limit_reset)

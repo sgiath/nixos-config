@@ -14,10 +14,10 @@ class SettingsTest(unittest.TestCase):
     def test_empty_configuration_uses_threshold_five(self):
         self.assertEqual(effective({}, {})["threshold"], 5)
 
-    def test_default_reviewer_uses_native_antigravity_neon(self):
+    def test_default_reviewer_uses_native_claude_opus(self):
         self.assertEqual(
             effective({}, {})["reviewer"],
-            {"provider": "antigravity", "model": "gemini-4-neon", "effort": "xhigh"},
+            {"provider": "claudeAgent", "model": "claude-opus-5-5", "effort": "high"},
         )
 
     def test_overrides_win_per_field_and_preserve_siblings(self):

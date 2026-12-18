@@ -177,9 +177,9 @@ in
     reviewer = mkOption {
       type = reviewer;
       default = {
-        provider = "antigravity";
-        model = "gemini-4-neon";
-        effort = "xhigh";
+        provider = "claudeAgent";
+        model = "claude-opus-5-5";
+        effort = "high";
       };
     };
     maxConcurrent = mkOption {

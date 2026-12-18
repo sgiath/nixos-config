@@ -21,7 +21,7 @@ GLOBAL_DEFAULTS = {
     "request_changes_threshold": 30,
     "auto_settle": True,
     "note_template": None,  # None: note.DEFAULT_TEMPLATE, filled in by `effective`
-    "reviewer": {"provider": "antigravity", "model": "gemini-4-neon", "effort": "xhigh"},
+    "reviewer": {"provider": "claudeAgent", "model": "claude-opus-5-5", "effort": "high"},
     "max_concurrent": 3,
     "max_launches_per_day": None,
     "review_timeout_minutes": 120,

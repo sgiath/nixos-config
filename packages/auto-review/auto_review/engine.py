@@ -302,6 +302,7 @@ class Engine:
             return None
         if state.status == "completed":
             return self._completed(row, settings, state)
+        self._stop(row, "review failed")
         return self.fail(row, f"thread ended: {state.error or state.status}")
 
     def _completed(self, row: dict, settings: dict, state) -> None:

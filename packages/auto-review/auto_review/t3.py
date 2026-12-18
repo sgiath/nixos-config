@@ -123,9 +123,14 @@ class T3Client:
             return ThreadState("active", **common)
         if status == "completed":
             return ThreadState("completed", selection=self._selection(thread_id), **common)
-        error = self._last_error(thread_id)
+        error, error_at, reset_hint, hint_at = self._last_failure(thread_id, latest_run_id=thread.get("latestRunId"))
         if status == "failed" and limits.is_limit(error):
-            reset = limits.reset_time(error, datetime.now(UTC))
+            error_base = _parse_ts(error_at) or _parse_ts(thread.get("updatedAt")) or datetime.now(UTC)
+            hint_base = _parse_ts(hint_at) or error_base
+            reset = (
+                limits.reset_time(error, error_base)
+                or (limits.reset_time(reset_hint, hint_base) if reset_hint else None)
+            )
             return ThreadState("limited", limit_reset=reset and reset.strftime("%Y-%m-%dT%H:%M:%SZ"), error=error,
                                **common)
         return ThreadState("failed", error=error or status, **common)
@@ -175,21 +180,43 @@ class T3Client:
         effort = next((o["value"] for o in selected.get("options", []) if _is_effort(o["id"])), "default")
         return Selection(selected["instanceId"], selected["model"], str(effort))
 
-    def _last_error(self, thread_id: str) -> str | None:
-        """Activity is paged oldest first; the run's failure is its last `error` item."""
-        error, after = None, None
+    def _last_failure(
+        self, thread_id: str, *, latest_run_id: str | None = None
+    ) -> tuple[str | None, str | None, str | None, str | None]:
+        """Activity is paged oldest first; return the last `error` item's text and timestamp, plus any reset-time
+        warning and timestamp from an assistant message in the same run (providers like Antigravity put the relative
+        reset duration there)."""
+        error, error_run, error_at, after = None, None, None, None
+        assistant_messages: list[tuple[str | None, str, str | None]] = []
         for _ in range(50):
             args = {"threadId": thread_id, "view": "activity", "limit": 100, "maxCharsPerItem": 2000}
             if after is not None:
                 args["afterPosition"] = after
             page = self._call("t3_thread_read", args)
             for item in page.get("items", []):
-                if item.get("type") == "error" and item.get("text"):
-                    error = item["text"]
+                text = item.get("text")
+                if not text:
+                    continue
+                kind = item.get("type")
+                ts = item.get("updatedAt") or item.get("createdAt")
+                if kind == "error":
+                    error, error_run, error_at = text, item.get("runId"), ts
+                elif kind == "assistant_message":
+                    assistant_messages.append((item.get("runId"), text, ts))
             if not page.get("hasMore"):
                 break
             after = page.get("nextPosition")
-        return error
+        hint, hint_at = None, None
+        target_run = error_run or latest_run_id
+        if error and target_run is not None:
+            now = datetime.now(UTC)
+            for run_id, text, ts in reversed(assistant_messages):
+                if run_id != target_run:
+                    continue
+                if limits.reset_time(text, _parse_ts(ts) or now) is not None:
+                    hint, hint_at = text, ts
+                    break
+        return error, error_at, hint, hint_at
 
     def _effort_option(self, provider: str) -> str:
         for instance in self._capabilities_now()["providers"]:
@@ -414,3 +441,13 @@ def _title_tag(client_request_id: str) -> str:
 def _is_effort(option_id: str) -> bool:
     """Claude and fx call it `effort`, Codex and Grok `reasoningEffort`, Antigravity `thought_level`, OpenCode `variant`, Pi `thinking`."""
     return option_id in ("effort", "reasoningEffort", "thought_level", "variant", "thinking")
+
+
+def _parse_ts(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed.astimezone(UTC) if parsed.tzinfo is not None else parsed.replace(tzinfo=UTC)

@@ -7,10 +7,14 @@ T3's MCP read reports the failure only as text (no structured reset time), for e
 import re
 from datetime import UTC, datetime, timedelta
 
-LIMIT = re.compile(r"spend limit|usage limit|rate limit reached", re.IGNORECASE)
+LIMIT = re.compile(
+    r"spend limit|usage limit|rate limit reached|quota reached|quota for this period|reached your [^\n.]{0,60}quota",
+    re.IGNORECASE,
+)
 RESET = re.compile(
     r"resets (?:([A-Z][a-z]{2}) (\d{1,2}), )?(\d{1,2})(?::(\d{2}))?\s*([ap]m)\s*\(UTC\)", re.IGNORECASE
 )
+RELATIVE_RESET = re.compile(r"resets in\s+(?:(\d+)\s*h)?\s*(?:(\d+)\s*m)?\s*(?:(\d+)\s*s)?", re.IGNORECASE)
 MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
 
 
@@ -21,18 +25,26 @@ def is_limit(text: str | None) -> bool:
 
 def reset_time(text: str | None, now: datetime) -> datetime | None:
     """The UTC time the usage limit in `text` resets; None when the text names none that can be read."""
-    match = RESET.search(text or "")
-    if not match or (match.group(1) and match.group(1).lower() not in MONTHS):
+    if not text:
         return None
-    month, day, hour, minute, half = match.groups()
-    hour, minute = int(hour), int(minute or 0)
-    if not 1 <= hour <= 12 or minute > 59:
+    match = RESET.search(text)
+    if match and (not match.group(1) or match.group(1).lower() in MONTHS):
+        month, day, hour, minute, half = match.groups()
+        hour, minute = int(hour), int(minute or 0)
+        if 1 <= hour <= 12 and minute <= 59:
+            hour = hour % 12 + (12 if half.lower() == "pm" else 0)
+            if month:
+                return _nearest_future(now, MONTHS.index(month.lower()) + 1, int(day), hour, minute)
+            reset = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
+            return reset if reset > now else reset + timedelta(days=1)
         return None
-    hour = hour % 12 + (12 if half.lower() == "pm" else 0)
-    if month:
-        return _nearest_future(now, MONTHS.index(month.lower()) + 1, int(day), hour, minute)
-    reset = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    return reset if reset > now else reset + timedelta(days=1)
+    relative = RELATIVE_RESET.search(text)
+    if relative and any(relative.groups()):
+        hours, minutes, seconds = (int(part or 0) for part in relative.groups())
+        delta = timedelta(hours=hours, minutes=minutes, seconds=seconds)
+        if delta.total_seconds() > 0:
+            return now + delta
+    return None
 
 
 def _nearest_future(now: datetime, month: int, day: int, hour: int, minute: int) -> datetime | None:

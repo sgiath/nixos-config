@@ -133,7 +133,7 @@ Nix changes take effect when Home Manager restarts the service.
 | `request_changes_threshold` | `30` | Minimum score of a posted or already open finding that requests changes (GitLab). |
 | `auto_settle` | `true` | Settle the T3 thread after posting or when nothing is posted. |
 | `note_template` | see `auto_review/note.py` | Top of every posted comment; variables below. |
-| `reviewer` | `antigravity` / `gemini-4-neon` / `xhigh` | Provider instance, model, effort. |
+| `reviewer` | `claudeAgent` / `claude-opus-5-5` / `high` | Provider instance, model, effort. |
 | `max_concurrent` | `3` | Reviews running at once. |
 | `max_launches_per_day` | `null` | Launch cap per local day; `null` is unlimited. |
 | `review_timeout_minutes` | `120` | Active running time before a review fails. |
@@ -248,7 +248,7 @@ superseded (newest first). `failed`: failed (newest first). Each item:
   "title": "…", "url": "https://gitlab.com/…/merge_requests/7627", "author": "someone",
   "head_sha": "…40 hex…", "base_sha": "…", "target": "main",
   "status": "running", "outcome": null,
-  "reviewer": {"provider": "antigravity", "model": "gemini-4-neon", "effort": "xhigh"},
+  "reviewer": {"provider": "claudeAgent", "model": "claude-opus-5-5", "effort": "high"},
   "thread_url": "t3-thread://…", "dry_run": false,
   "queued_at": "…", "started_at": "…", "finished_at": null, "elapsed_seconds": 512,
   "limited_until": null, "error": null,
