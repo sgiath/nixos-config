@@ -23,6 +23,23 @@ in
       pkgs.google-chrome
     ];
 
+    # core_v2's devenv.nix uses nixpkgs' default pnpm 12, which spawns frontend
+    # scripts in a new process group and breaks playwright:local's PGID check
+    # (core_v2 pins pnpm 11.7.0). Seed the gitignored devenv.local.nix if absent
+    # so wt step copy-ignored propagates pnpm_11 into new worktrees.
+    home.activation.crazyeggCoreV2DevenvLocal = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      coreDir=${lib.escapeShellArg "${config.home.homeDirectory}/develop/crazyegg/core_v2"}
+      localNix="$coreDir/devenv.local.nix"
+      if [[ -e "$coreDir/.git" && ! -e "$localNix" ]]; then
+        run install -m 0644 ${pkgs.writeText "core_v2-devenv.local.nix" ''
+          { lib, pkgs, ... }:
+          {
+            languages.javascript.pnpm.package = lib.mkForce pkgs.pnpm_11;
+          }
+        ''} "$localNix"
+      fi
+    '';
+
     systemd.user.services.crazyegg-home-sync = {
       Unit = {
         Description = "Sync the CrazyEgg home repository with its hub";

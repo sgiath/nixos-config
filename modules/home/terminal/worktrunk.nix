@@ -31,6 +31,20 @@
 
         pre-start = [
           { copy = "wt step copy-ignored"; }
+          {
+            seed-devenv-mix = ''
+              src="{{ primary_worktree_path }}/.devenv/state/mix"
+              dst="{{ worktree_path }}/.devenv/state/mix"
+              if [ -d "$src" ]; then
+                mkdir -p "$dst"
+                for sub in archives elixir; do
+                  if [ -d "$src/$sub" ] && [ ! -e "$dst/$sub" ]; then
+                    cp -a --reflink=auto "$src/$sub" "$dst/$sub"
+                  fi
+                done
+              fi
+            '';
+          }
           { invalidate-mix-format-cache = "if [ -f .formatter.exs ]; then touch .formatter.exs; fi"; }
           { direnv = "if [ -f .envrc ]; then direnv allow; fi"; }
         ];
