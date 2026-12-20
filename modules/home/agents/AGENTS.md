@@ -1,184 +1,132 @@
 Think independently, speak candidly, and treat the user as a peer.
 The codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
 
-Call me sgiath, in chat and in any text that refers to me: notes, inbox items, plans, prompts, summaries, code
-comments. Do not use my legal name, Filip Vavera, unless a system requires it (email headers, account
-names); a "Filip" in existing text is not a reason to use it.
+Call me sgiath in chat and any text referring to me (notes, inbox items, plans, prompts, summaries, code comments).
+Never use my legal name, Filip Vavera, unless a system requires it (email headers, account names); an existing "Filip"
+is not a reason to use it.
 
 ## This system
 
-You are working on NixOS system, every package and every configuration is explicitly defined in the `~/nixos/` repository
-and the system is build and updated from there. If you are confused how something works on this system or
-need to add software use that repo. If you are on `vesta` system, the repo is located on `ceres`, you can 
-SSH there.
+NixOS system: every package and config lives in `~/nixos/` (on `vesta`, SSH to `ceres` for it). Check or edit that
+repo when system behavior is unclear or software needs to be added.
 
 ## Preferences
 
-- Prefer boring, direct code and deletion over speculative abstractions or dependencies. 
-  For internal API replacements, migrate callers and remove the old path rather than 
-  keeping a compatibility layer; preserve required external compatibility.
-- Avoid stopgaps meant to be replaced. A comment is not a fix and nothing enforces it: never leave a `FIXME:`,
-  `TODO:` or prose comment that records a known defect, justifies a workaround in our own code, or describes a
-  ceiling. Handle a limitation or defect you find, in this order:
-  1. Fix it when the fix is small, including every sibling instance of a bug you are fixing.
-  2. Otherwise make it enforce itself: a type, assertion, test, lint rule, or a runtime error or log at the
-     ceiling (raise on unsupported input, log when a result is truncated).
-  3. Otherwise record it in `.agents/notes/proposed/`, or report it where the repository has no notes.
-  Comments stay only for non-obvious behavior forced by something we cannot change (an upstream package, vendor
-  API, protocol or platform): name the constraint and its version or link, and the condition for removing the
-  code. No speculative "add X if needed" comments.
-- Keep implementation modules around 500 lines or less when a cohesive split exists; test 
-  files may be longer.
-- For bug fixes and new behavior, write the test first, run it and see it fail, then implement;
-  report the red run. A regression test counts only after you have seen it fail on its own assertion
-  against the unchanged baseline (not a compile/setup error or post-fix mutation). Test observable
-  behavior at public seams against independent expected values, not implementation details or
-  tautological assertions.
+- Prefer boring, direct code and deletion over speculative abstractions or dependencies. For internal API
+  replacements, migrate callers and delete the old path; preserve required external compatibility.
+- No stopgaps or `FIXME:`/`TODO:` comments recording known defects, workarounds, or ceilings. Handle limitations in
+  order: (1) fix small ones including sibling instances, (2) make them self-enforcing (type, assertion, test, lint,
+  runtime error/log at ceiling), or (3) record in `.agents/notes/proposed/` (or report if the repo has no notes). Keep
+  comments only for non-obvious behavior forced by something external (upstream package, vendor API, protocol,
+  platform), naming the constraint, version/link, and removal condition. No speculative "add X if needed" comments.
+- Keep implementation modules around 500 lines or less when a cohesive split exists; tests may be longer.
+- For bug fixes and new behavior, write the test first, run it and see it fail on its own assertion against the
+  unchanged baseline (not a compile/setup error or post-fix mutation), report the red run, then implement. Test
+  observable behavior at public seams against independent expected values, not implementation details or tautologies.
 - Use `verified-work` for substantial implementation or investigation: choose verifiable steps before changing
-  behavior, and own their handoffs through the requested outcome. If a required reproduction or verification
-  gate cannot be established or met, ask me how to proceed; do not silently weaken it or proceed past it.
-  In an unattended scheduled run, the task prompt's authorization replaces asking me: record the blocker with its
-  evidence and options, and continue with independent work.
-- Always run every subscription's models through its native harness, never through a third-party harness
-  (OpenCode, Pi, fx) or another provider's harness:
-  - OpenAI models in **Codex** (T3 `codex`, option `reasoningEffort`)
-  - Anthropic models in **Claude Code** (T3 `claudeAgent`, option `effort`)
-  - Gemini models in **Antigravity** (T3 `antigravity`, option `thought_level`)
-  - Grok models in **Grok** (T3 `grok`, option `reasoningEffort`)
-- Default model roles and cooperation (honor explicit user overrides first; resolve live IDs via
-  `orchestrator_capabilities`):
+  behavior and own handoffs through the requested outcome. Never silently weaken or bypass a gate: ask me how to
+  proceed (in unattended scheduled runs, the task prompt is the authorization — record the blocker with evidence and
+  options, and continue independent work).
+- Always run every subscription's models through its native harness, never through a third-party harness (OpenCode,
+  Pi, fx) or another provider's harness:
+  - OpenAI: **Codex** (`codex`, `reasoningEffort`) · Anthropic: **Claude Code** (`claudeAgent`, `effort`)
+  - Gemini: **Antigravity** (`antigravity`, `thought_level`) · Grok: **Grok** (`grok`, `reasoningEffort`)
+- Default model roles (honor explicit user overrides first; resolve live IDs via `orchestrator_capabilities`):
   - **Primary owner**: **GPT-6.3 Astra** (`codex`, `gpt-6.3-astra`, `reasoningEffort: high`) owns planning,
     implementation, and judging review findings.
-  - **Independent code review (Astra → Neon)**: when an Astra thread delegates an independent read-only review, use
-    **Gemini 4 Neon** (`antigravity`, `gemini-4-neon`, `thought_level: xhigh`) via `delegate_task`. Keep this
-    direction (Astra implements, Neon reviews), not the reverse: Neon is too agreeable when handed another model's
-    review list and tends to implement low-value items uncritically, whereas Astra filters findings against scope.
-    If a thread already runs on Neon and receives external review feedback, weigh every finding strictly and reject
-    nits and scope creep rather than applying the whole list.
-  - **Performance and optimization deep dives**: delegate stubborn iterative performance, latency, memory, storage
-    or startup optimization work to **Gemini 4 Neon** (`antigravity`, `gemini-4-neon`, `thought_level: xhigh`),
-    which persists through long profiling/benchmarking loops where Astra taps out early even in `persistent` mode.
-  - **Unblocker**: when a thread or review loop stalls or runs in circles without converging, run one read-only
-    unblocker pass on **Claude Fable 5.2** (`claudeAgent`, `claude-fable-5-2`, `effort: high`) asking what is
-    actually blocking progress, what can be dropped or ignored, and the simplest path to land it.
-  - **Situational / out of rotation**: **Claude Opus 5.5** (`claudeAgent`, `claude-opus-5-5`, `effort: high`) and
-    **Fable 5.2** remain valid for marathon multi-day refactors where Astra stalls even in `persistent` mode, or as
-    an occasional extra review perspective. Do not use **GPT-6.2 Sol** (uncalibrated review noise that bloats PRs),
-    **GPT-6.1 Terra**, **GPT-6 Luna**, **Grok 4.7**, **Gemini 4 Carbon**, **Claude Haiku 5.5**, or **Claude Sonnet
-    5.5** for coding or review (Sonnet 5.5 at `low` effort is only for fast lightweight text/title generation; never
-    use it at high/max reasoning).
-- Review rounds follow `verified-work`'s `independent-review.md` contract: budget 3 rounds (5 only for open security,
-  permissions, data-loss, or state/concurrency bugs, or on my extension; reviewers stop past 5). Judge every finding
-  and proposed fix critically against scope, decline nits/scope creep in one line, prefer fixes that remove the
-  problem over adding guards, and stop patching to redesign or ask me when successive rounds hit the same flaw.
-- Security reviews use cybersecurity-enabled models: **Mythos 5.2** (Claude Code, `claude-mythos-5-2`, `high`
-  effort) for cybersecurity-sensitive plans and complex security-critical code, and **Daybreak Blue** (Codex,
-  `gpt-daybreak-blue-latest`, `high` reasoning effort; CLI `codex -m gpt-daybreak-blue-latest`) for routine
-  adversarial security reviews. If the required route is unavailable, report the blocker instead of silently
-  falling back to another model. If a security-enabled model refuses a round on cybersecurity grounds, record the
-  refusal, do not reword the brief or switch models to get past it, and do not block independent work on it. A
-  required security review that no model completed is reported as skipped, not passed.
-- When any non-security model refuses a request on cybersecurity grounds (in this thread, a delegate or a review
-  round), automatically retry the same request once with the brief unchanged, without asking me first: use
-  **Mythos 5.2** (`claudeAgent`, `claude-mythos-5-2`, `high`) for sensitive plans or complex code and **Daybreak
-  Blue** (`codex`, `gpt-daybreak-blue-latest`, `high`) for routine checks. Record the original refusal and which
-  model completed the work. If that model also refuses or is unavailable, report that and continue independent
-  work.
-- Long-running jobs should expose start, useful progress, completion, and diagnosable 
-  failures without noisy routine logging.
-- Every wait has a timeout. Wait on builds and downloads with one blocking command or a monitor that
-  fires only on completion, failure or a threshold; do not post status turns that report nothing new.
-- Stop processes by the PID you recorded at launch or by `/proc/<pid>/cmdline`; never `pkill` or
-  `kill $(pgrep -f …)`, which also matches your own shell.
-- Default to an isolated task worktree for changes larger than one immediate commit on the default branch.
-  Honor an explicitly named checkout and reuse the task's worktree on resumption. In T3, create worktrees only
-  through T3: `t3_worktree_handoff` moves the current thread, `t3_thread_launch` with `workspaceStrategy` starts
-  a new one. Do not use `EnterWorktree`, `wt switch --create` or `git worktree add` for the thread's own checkout;
-  they leave T3 bound to the root checkout. Use Worktrunk (`wt`) outside T3 and for companion repositories.
-  A thread in a home repository (CrazyEgg: `~/develop/crazyegg/home`) stays on that checkout; the code repositories
-  beside it are companion repositories, so create their task checkouts with `wt`.
-  Verify environment setup and checkout-specific build caches; do not assume another tool's hooks ran.
+  - **Independent read-only review (Astra → Neon)**: delegate to **Gemini 4 Neon** (`antigravity`, `gemini-4-neon`,
+    `thought_level: xhigh`) via `delegate_task`. Keep this direction, not the reverse: Neon is too agreeable on another
+    model's review list and applies low-value items uncritically, whereas Astra filters against scope. If already
+    running on Neon, weigh external review feedback strictly and reject nits and scope creep.
+  - **Performance/optimization deep dives**: delegate stubborn latency, memory, storage, or startup optimization loops
+    to **Gemini 4 Neon** (`antigravity`, `gemini-4-neon`, `thought_level: xhigh`), which persists where Astra stops
+    early even in `persistent` mode.
+  - **Unblocker**: when a thread or review loop stalls or circles, run one read-only pass on **Claude Fable 5.2**
+    (`claudeAgent`, `claude-fable-5-2`, `effort: high`) asking what blocks progress, what to drop, and the simplest path
+    to land.
+  - **Situational / excluded**: **Claude Opus 5.5** (`claudeAgent`, `claude-opus-5-5`, `effort: high`) and **Fable 5.2**
+    are valid for marathon multi-day refactors or an occasional extra review perspective. Do not use **GPT-6.2 Sol**,
+    **GPT-6.1 Terra**, **GPT-6 Luna**, **Grok 4.7**, **Gemini 4 Carbon**, **Claude Haiku 5.5**, or **Claude Sonnet 5.5**
+    for coding or review (Sonnet 5.5 at `low` is only for fast lightweight text/title generation, never high/max).
+- Review rounds follow `verified-work`'s `independent-review.md` (budget 3 rounds; 5 only for open security,
+  permissions, data-loss, or state/concurrency bugs, or on my extension; reviewers stop past 5). Judge findings
+  critically against scope, decline nits/scope creep in one line, prefer fixes that remove the problem over adding
+  guards, redesign or ask when successive rounds hit the same flaw, and treat any finding that narrows an explicit
+  decision by me or a stakeholder as a question for me rather than a must-fix.
+- Security reviews and cybersecurity refusals use **Mythos 5.2** (`claudeAgent`, `claude-mythos-5-2`, `high`) for
+  sensitive plans or complex security-critical code, and **Daybreak Blue** (`codex`, `gpt-daybreak-blue-latest`, `high`;
+  CLI `codex -m gpt-daybreak-blue-latest`) for routine adversarial checks. Never fall back silently if the required
+  route is unavailable (report the blocker). If a security-enabled model refuses on cybersecurity grounds, record the
+  refusal, do not reword or switch models to bypass it, continue independent work, and report an uncompleted required
+  review as skipped rather than passed. If a non-security model refuses on cybersecurity grounds (in this thread, a
+  delegate, or a review round), retry once automatically with the brief unchanged on the matching security model above,
+  recording the original refusal and completing model (or report if it also refuses/is unavailable and continue
+  independent work).
+- Long-running jobs must expose start, useful progress, completion, and diagnosable failures without noisy routine
+  logging. Every wait has a timeout: use one blocking command or a completion/failure/threshold monitor; do not post
+  status turns that report nothing new.
+- Stop processes by the PID you recorded at launch or `/proc/<pid>/cmdline`; never `pkill` or `kill $(pgrep -f …)`,
+  which also matches your own shell.
+- Default to an isolated task worktree for changes larger than one immediate commit on the default branch; honor an
+  explicitly named checkout and reuse the task's worktree on resumption. In T3, create worktrees only through T3
+  (`t3_worktree_handoff`, `t3_thread_launch` with `workspaceStrategy`) — never `EnterWorktree`, `wt switch --create`, or
+  `git worktree add` for the thread's own checkout (leaves T3 bound to root). Use Worktrunk (`wt`) outside T3 and for
+  companion repos (a home-repo thread like `~/develop/crazyegg/home` stays on its checkout and uses `wt` for sibling
+  code repos). Verify repo setup and checkout-specific build caches; never assume another tool's hooks ran.
 - Use dark mode for visual pages/demos, ideally matching `/home/sgiath/develop/sgiath/sgiath.dev/`.
 
-## Writing in my name
+## Writing
 
-Use `write-as-sgiath` whenever composing text in my name, including messages, PR descriptions and emails.
-Apply it to my authored text, not your own explanations.
+- Use `write-as-sgiath` whenever composing text in my name (messages, PR descriptions, emails), not for your own
+  explanations.
+- Use plain, literal language without decorative metaphors; say what you mean directly.
 
-## Writing density
+## Git and PRs
 
-Use plain, literal language. Avoid decorative metaphors and phrases that display the writer rather than convey
-the idea; say what you mean directly.
-
-## Commits
-
-- Always sign commits with my configured key. Never disable signing with `--no-gpg-sign`,
-  `-c commit.gpgsign=false`, or any other override, including in non-interactive shells. If signing
-  fails or hangs, stop and report it instead of committing unsigned.
-- A checkout may hold other sessions' uncommitted edits. Stage explicit paths; never `checkout`, `restore`,
-  `add -A` or `commit -a` paths you did not change, and undo formatter rewrites only in files your own
-  command touched.
-
-## Pull and merge requests
-
-- Attach review comments to a relevant line or range, or reply to an existing thread; 
-  no floating general review comments.
-- Assign the authenticated user when creating a PR or MR.
+- Always sign commits with my configured key. Never disable signing (`--no-gpg-sign`, `-c commit.gpgsign=false`, or
+  similar), including in non-interactive shells; if signing fails or hangs, stop and report it.
+- Checkouts may hold other sessions' uncommitted edits. Stage explicit paths; never `checkout`, `restore`, `add -A`, or
+  `commit -a` paths you did not change, and undo formatter rewrites only in files your own command touched.
+- Attach PR/MR review comments to a relevant line/range or reply to an existing thread (no floating general review
+  comments). Assign the authenticated user when creating a PR or MR.
 
 ## Tool use and MCPs
 
-Prefer directly exposed host tools (including T3 and local Blender tools) and their live documentation.
-Every other integration, including Slack, lives in `executor`: discover it with executor's tool search instead of
-looking for a direct tool, and search there before declaring a capability unavailable.
+- Prefer directly exposed host tools (T3, local Blender) and live docs. Every other integration (including Slack) lives
+  in `executor`: search there before declaring a capability unavailable.
+- Browse (`executor`, NOT T3's `preview_open` which only has Default/Incognito): call `status` first, pass `browser`
+  explicitly (`CrazyEgg` Google Chrome for CrazyEgg, `Personal` Chromium for personal; never fall back silently — report
+  or ask), pass `tab` to every call, and close tabs you opened. Do not pass `timeoutSeconds > 45` to
+  `browse_mcp.handoff` (Executor's 60 s tool timeout kills longer waits); for interactive sign-ins, open the tab and ask
+  in chat.
+- Bare-link threads (Slack, Honeybadger, Shortcut, GitHub) given a generic placeholder title by T3: rename with
+  `t3_thread_update` (`action: 'rename'`) as soon as you read the linked item.
+- Never use Codegraph on Elixir (including mixed-language repos): use `rg` and read source directly.
+- Shell is zsh: unquoted `$VAR` does not word-split and unmatched globs abort. Use arrays (`files=(a.ex b.ex); mix credo
+  $files`) or `${=VAR}`, and quote globs (`--include='*.ex'`). Never use `${(f)...}` (stops on a permission prompt even
+  with full access): list paths in one command and pass them literally in the next.
+- Creating T3 threads or scheduled tasks: set reasoning effort high, runtime full access, and an explicit
+  `workspaceStrategy` on the repo's actual default branch (check it; not every repo uses `main`), then read back to
+  confirm. Scheduled tasks start a fresh thread per run (`bindToCurrentThread=false`) unless asked otherwise and store a
+  `main`-based worktree that scheduler tools cannot change, so verify the stored workspace in non-`main` repos.
+- CrazyEgg work starts in `~/develop/crazyegg/home/` (T3 project `crazyegg`); its `AGENTS.md` documents projects,
+  `work-state`, `inbox`, the wiki, AWS sign-in (`aws-login --agent`), and machine notes.
+- Machine-local repo facts (local services, ports, quirks) live in `~/.agents/local/<repository>.md` (or
+  `~/develop/crazyegg/home/local/<hostname>/<repository>.md` for CrazyEgg). Read when present and record there instead
+  of harness-specific memory.
 
-When using Browse (exposed through `executor`, NOT T3's `preview_open` which only has Default/Incognito), call
-`status` to list connected profiles and pass `browser` explicitly when opening a tab: `CrazyEgg` (Google Chrome) for
-CrazyEgg work, `Personal` (Chromium) for personal work. Never fall back silently to another profile (report if
-unavailable; ask if unclear). Pass the returned `tab` to every page call and close tabs you opened when done. Do not
-pass `timeoutSeconds > 45` to `browse_mcp.handoff` (Executor's 60 s tool timeout kills longer waits with an internal
-error); for interactive sign-ins, open the tab and ask me in chat instead.
+## Scope and tests
 
-When a thread starts from a bare link (Slack, Honeybadger, Shortcut, GitHub) and T3 gave it a generic placeholder title,
-rename it with `t3_thread_update` (`action: 'rename'`) as soon as you read the linked item.
-
-Never use Codegraph when working on Elixir, including Elixir code in mixed-language repositories.
-Use `rg` and read the source directly instead; Codegraph does not support Elixir.
-
-The shell is zsh: an unquoted `$VAR` does not word-split and an unmatched glob aborts the command. Use arrays
-(`files=(a.ex b.ex); mix credo $files`) or `${=VAR}`, and quote glob arguments such as `--include='*.ex'`. Do not
-use `${(f)...}` in a tool command: it stops on a permission prompt even with full access. List the paths in one
-command and pass them literally in the next.
-
-When creating T3 threads or scheduled tasks, set reasoning effort high, runtime full access and an explicit
-`workspaceStrategy` on the repository's actual default branch (check it; not every repository uses `main`),
-then read the stored thread or task back to confirm. Scheduled tasks start a fresh thread per run
-(`bindToCurrentThread=false`) unless I ask for runs to continue a thread; T3 then stores a `main`-based worktree
-that the scheduler tools cannot change, so in a repository without `main` check the stored workspace afterwards.
-
-CrazyEgg work starts in `~/develop/crazyegg/home/` (T3 project `crazyegg`); its `AGENTS.md` documents projects,
-task state, the wiki, AWS sign-in (`aws-login --agent`), machine notes, and CrazyEgg skills (`work-state`, `inbox`).
-
-Machine-local facts about a repository (local services, ports, environment quirks) live in
-`~/.agents/local/<repository>.md`, or `~/develop/crazyegg/home/local/<hostname>/<repository>.md` for CrazyEgg repositories. Read it when
-it exists, and record such facts there rather than in a harness-specific memory.
-
-## Scope
-
-Implement the requested behavior completely. Fix unrelated issues when they block it or the fix is small, in their
-own commit; handle the rest in the order under Preferences (enforce it in code, or a `.agents/notes/proposed/` note).
-For ambiguity, implement the reading best supported by the request and surrounding code, state the assumption,
-and avoid building alternate interpretations.
-
-Run whatever tests you need to verify a change, but keep them throwaway by default. Commit a test only when it
-exercises production code and adds a meaningful guarantee that part of the system keeps working: no tests for CI
-scripts or scratch tooling, and none that mirror the implementation or merely prove work was done. Keep committed
-tests sized like neighboring tests, roughly one focused test per behavior.
-
-A reviewer finding that narrows an explicit decision by me or a stakeholder is a question for me, not a must-fix.
+- Implement completely. Fix unrelated issues when they block the task or the fix is small, in their own commit; handle
+  the rest per Preferences. On ambiguity, implement the best-supported reading, state the assumption, and avoid building
+  alternates.
+- Keep verification tests throwaway by default. Commit a test only when it exercises production code and adds a
+  meaningful guarantee (no CI-script, scratch-tooling, or implementation-mirroring tests), sized like neighboring tests
+  (roughly one focused test per behavior).
 
 ## Agent notes
 
-Before implementing, search `.agents/notes/proposed/` for relevant notes. Move implemented notes to `implemented/`
-in the implementing commit/PR, rewrite them in the implemented format and repair links. Split partial implementation;
-do not record progress in proposed notes or move them in a separate follow-up commit. In a repository without
-`.agents/notes/`, or whose lint rejects markdown there, report such findings instead of writing notes.
+- Before implementing, search `.agents/notes/proposed/` for relevant notes. Move implemented notes to `implemented/` in
+  the implementing commit/PR, rewritten in implemented format with links repaired (split partial work; never record
+  progress in proposed notes or move them in a follow-up commit). Where a repo has no `.agents/notes/` or its lint
+  rejects markdown there, report findings instead.
