@@ -80,7 +80,7 @@
     };
 
     hex = {
-      url = "github:anomalyco/hex/v3.8.1";
+      url = "github:anomalyco/hex/v3.9.1";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
     };
@@ -113,7 +113,7 @@
     };
 
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v1.0.6";
+      url = "github:NousResearch/hermes-agent/v1.0.8";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
