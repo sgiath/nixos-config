@@ -85,10 +85,10 @@ let
     owner = "sanderland";
     repo = "katrain";
     rev = "v${version}";
-    hash = "sha256-QTn1M45+Ec2AnAAkCGW6gpt+qnVcYOVT6M6iGZdbLCI=";
+    hash = "sha256-kUUR4QYlK7tC6HLDWWBevb1CYIgNtlfLL1UQZUtdCJk=";
   };
 
-  version = "1.20.1";
+  version = "1.21.0";
 
   # Upstream bundles KataGo for Linux as an AppImage (OpenCL backend, newer
   # than nixpkgs' katago). FUSE mounting does not work in the sandbox and the
