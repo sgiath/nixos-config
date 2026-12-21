@@ -13,11 +13,9 @@
 
     foundryvtt.enable = true;
     dnd5etools.enable = true;
-    factorio.enable = false;
 
     mollysocket.enable = true;
     ntfy-sh.enable = true;
-    monitoring.enable = false;
 
     agent-archive.enable = true;
     grafana.enable = true;

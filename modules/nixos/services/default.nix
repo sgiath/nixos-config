@@ -6,11 +6,9 @@
     ./cinny.nix
     ./cliproxyapi.nix
     ./cloudflare-warp.nix
-    ./comfyui.nix
     ./dnd5etools.nix
     ./docker.nix
     ./executor.nix
-    ./factorio.nix
     ./foundryvtt.nix
     ./grafana.nix
     ./hermes-agent.nix
@@ -19,7 +17,6 @@
     ./llama-cpp.nix
     ./matrix.nix
     ./mollysocket.nix
-    ./monitoring.nix
     ./nostr-rs-relay.nix
     ./ntfy-sh.nix
     ./opencode.nix

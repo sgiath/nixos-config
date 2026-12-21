@@ -18,8 +18,8 @@ Role-based NixOS modules. `modules/nixos/default.nix` imports every top-level mo
 | Server root | `server/default.nix`, `server/nginx.nix` | ACME Cloudflare (P-384 keys), TLS 1.3 only, QUIC, shared nginx tuning. Ceres cache-key trust is in `common/nix.nix`. |
 | Large integrated service | `services/matrix.nix`, `services/hermes-agent.nix` | Secrets, TURN/LiveKit, vhosts, ordering. |
 | Reverse proxy template | `sites/nas.nix`, `sites/sinai-camp.nix` | Static/proxy patterns and rewrites. |
-| Game/app services | `services/foundryvtt.nix`, `server/minecraft.nix`, `services/factorio.nix` | Hardcoded ports/working dirs. |
-| Local runtime stacks | `services/docker.nix`, `services/llama-cpp.nix`, `services/comfyui.nix` | Hook upstream `enable`; may add groups/services. `llama-cpp` (Ceres): Vulkan `llama-server` router on `127.0.0.1:8081`, GGUFs in `/var/lib/llama-cpp-models`, proxied to the host's Nebula addresses by `llama-cpp-nebula` socket. |
+| Game services and data | `services/foundryvtt.nix`, `server/minecraft.nix` | Foundry VTT service, Java and the archived Minecraft world’s owner. |
+| Local runtime stacks | `services/docker.nix`, `services/llama-cpp.nix` | Hook upstream `enable`; may add groups/services. `llama-cpp` (Ceres): Vulkan `llama-server` router on `127.0.0.1:8081`, GGUFs in `/var/lib/llama-cpp-models`, proxied to the host's Nebula addresses by `llama-cpp-nebula` socket. |
 | Overlay-only agent servers | `services/opencode.nix`, `services/browse.nix` | `opencode`: Nebula is the auth (nginx injects the upstream credential via `LoadCredential`). `browse`: runs `browse serve` (`0.0.0.0:19988`, `OPENCODE_BROWSER_TOOLS=plain`) and an authenticated Streamable HTTP bridge (`127.0.0.1:19989`, `https://browse.sgiath.dev/mcp`) for Executor on Vesta; desktop browsers pair to `vesta.nebula.internal:19988`. T3 Code is not proxied: each host's user service (`modules/home/agents/t3code.nix`) listens on its Nebula address. |
 
 ## OPTION NAMESPACE

@@ -6,7 +6,6 @@
 
     nixpkgs-master.url = "github:NixOS/nixpkgs/master";
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    # nixpkgs-stable.url = "github:NixOS/nixpkgs/nixos-26.05";
     nixpkgs-ksa.url = "github:Leha44581/nixpkgs/ksa";
 
     home-manager.url = "github:nix-community/home-manager";
@@ -27,12 +26,6 @@
     };
 
     hyprland.url = "github:hyprwm/Hyprland/v0.57.2";
-    hyprland-plugins = {
-      url = "github:hyprwm/hyprland-plugins";
-      inputs.hyprland.follows = "hyprland";
-    };
-
-    noctalia.url = "github:noctalia-dev/noctalia/v5.8.0";
 
     btc-clients = {
       url = "github:emmanuelrosa/btc-clients-nix";
@@ -85,9 +78,7 @@
       inputs.home-manager.follows = "home-manager";
     };
 
-    comfyui.url = "github:utensils/comfyui-nix/v0.49.0";
-
-    # NVIDIA DGX Spark (GB10, aarch64): NVIDIA 6.17 kernel, open driver, CUDA, ConnectX-7.
+    # NVIDIA DGX Spark (GB10, aarch64) kernel, open driver, CUDA and ConnectX-7.
     dgx-spark = {
       url = "github:graham33/nixos-dgx-spark";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -95,11 +86,6 @@
     };
 
     # LLM tools
-
-    delta = {
-      url = "github:zed-industries/delta-nix";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
 
     llm-agents = {
       url = "github:numtide/llm-agents.nix";
@@ -126,24 +112,16 @@
   nixConfig = {
     extra-substituters = [
       "https://nix-community.cachix.org"
-      "https://nixpkgs-wayland.cachix.org"
       "https://hyprland.cachix.org"
       "https://nix-gaming.cachix.org"
-      "https://zed.cachix.org"
-      "https://noctalia.cachix.org"
-      "https://comfyui.cachix.org"
       # LLM agents
       "https://cache.numtide.com"
       "https://prismlauncher.cachix.org"
     ];
     extra-trusted-public-keys = [
       "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
-      "nixpkgs-wayland.cachix.org-1:3lwxaILxMRkVhehr5StQprHdEo4IrE8sRho9R9HOLYA="
       "hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc="
       "nix-gaming.cachix.org-1:nbjlureqMbRAxR1gJ/f3hxemL9svXaZF/Ees8vCUUs4="
-      "zed.cachix.org-1:/pHQ6dpMsAZk2DiP4WCL0p9YDNKWj2Q5FL20bNmw1cU="
-      "noctalia.cachix.org-1:pCOR47nnMEo5thcxNDtzWpOxNFQsBRglJzxWPp3dkU4="
-      "comfyui.cachix.org-1:33mf9VzoIjzVbp0zwj+fT51HG0y31ZTK3nzYZAX0rec="
       # LLM agents
       "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
       "prismlauncher.cachix.org-1:9/n/FGyABA2jLUVfY+DEp4hKds/rwO+SCOtbOkDzd+c="
@@ -179,15 +157,11 @@
         hermes-agent.nixosModules.default
         foundryvtt.nixosModules.foundryvtt
         nix-gaming.nixosModules.pipewireLowLatency
-        nix-gaming.nixosModules.platformOptimizations
         nix-gaming.nixosModules.wine
-        comfyui.nixosModules.default
         dgx-spark.nixosModules.dgx-spark
       ];
 
       externalHomeModules = with inputs; [
-        hyprland.homeManagerModules.default
-        sops-nix.homeManagerModules.sops
         nix-index-database.homeModules.nix-index
         stylix.homeModules.stylix
         hex.homeManagerModules.default

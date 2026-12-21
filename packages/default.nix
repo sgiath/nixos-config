@@ -11,7 +11,7 @@ pkgs: {
   fix-images = pkgs.callPackage ./fix-images { };
   fix-video = pkgs.callPackage ./fix-video { };
   gh-pr-artifact = pkgs.callPackage ./gh-pr-artifact { };
-  hokum = pkgs.callPackage ./hokum { };
+  inherit (pkgs) hokum;
   katrain = pkgs.callPackage ./katrain { };
   live-install = pkgs.callPackage ./live-install { };
   nak = pkgs.callPackage ./nak { };

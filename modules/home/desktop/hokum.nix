@@ -5,7 +5,8 @@
   ...
 }:
 let
-  hokum = pkgs.sgiath.hokum;
+  inherit (pkgs) hokum;
+  unit = "${hokum}/share/systemd/user/hokum.service";
 
   # Hokum saves its settings window and `hokum dnd` into config.kdl by
   # replacing the file, so the file belongs to Hokum: seeded once, never
@@ -25,23 +26,9 @@ in
     xdg.dataFile."dbus-1/services/app.hokum.Notifications.service".source =
       "${hokum}/share/dbus-1/services/app.hokum.Notifications.service";
 
-    systemd.user.services.hokum = {
-      Unit = {
-        Description = "Hokum notification daemon";
-        Documentation = [ "https://hokum.app" ];
-        PartOf = [ config.wayland.systemd.target ];
-        After = [ config.wayland.systemd.target ];
-      };
-      Service = {
-        Type = "dbus";
-        BusName = "org.freedesktop.Notifications";
-        ExecStart = "${lib.getExe hokum} service";
-        Restart = "on-failure";
-        # 78: no layer-shell, or another shell keeps the notification name.
-        RestartPreventExitStatus = 78;
-        RestartSec = 2;
-      };
-      Install.WantedBy = [ config.wayland.systemd.target ];
+    xdg.configFile = {
+      "systemd/user/hokum.service".source = unit;
+      "systemd/user/${config.wayland.systemd.target}.wants/hokum.service".source = unit;
     };
 
     home.activation.seedHokumConfig = config.lib.dag.entryAfter [ "writeBoundary" ] ''
