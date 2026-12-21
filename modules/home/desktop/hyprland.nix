@@ -6,7 +6,6 @@
 }:
 {
   imports = [
-    ./hyprland/color.nix
     ./hyprland/general.nix
     ./hyprland/keybindings.nix
     ./hyprland/layout.nix
@@ -17,8 +16,6 @@
   ];
 
   config = lib.mkIf config.sgiath.roles.desktop.enable {
-    # home.packages = [ ];
-
     wayland.windowManager.hyprland = {
       enable = true;
       configType = "lua";

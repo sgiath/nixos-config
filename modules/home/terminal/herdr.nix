@@ -24,7 +24,7 @@ let
     blue = base16.base0D;
     mauve = base16.base0E;
 
-    # Intermediate shades Yoru does not define, tuned for Herdr's layered chrome.
+    # Intermediate shades for Herdr’s layered panels.
     selection = "#302438";
     overlayBright = "#747677";
     subtext = base16.base04;

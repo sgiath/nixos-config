@@ -45,7 +45,6 @@
   };
 
   sgiath.desktop = {
-    # Login default stays Noctalia; `desktop-shell sgiath` switches at runtime.
     quickshell = {
       live = true;
       # DP-1 is the main screen; DP-2 is Slack's, edge to edge.

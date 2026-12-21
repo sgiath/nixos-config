@@ -41,8 +41,6 @@
       ksa
 
       factorio-space-age-experimental
-
-      # inputs.nix-gaming.packages.${pkgs.stdenv.hostPlatform.system}.star-citizen
     ];
 
     wayland.windowManager.hyprland.settings.window_rule = [
