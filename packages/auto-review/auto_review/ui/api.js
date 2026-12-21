@@ -37,6 +37,9 @@ async function request(method, path, body) {
 const get = (path) => request("GET", path).then((r) => r.data);
 
 export const api = {
+  security: () => get("/api/security"),
+  securityAction: (row, action) =>
+    request("POST", `/api/security/${row.number}/${row.head}`, { action, token: row.token }),
   status: () => get("/api/status"),
   settings: () => get("/api/settings"),
   catalog: () => get("/api/catalog"),

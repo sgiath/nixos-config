@@ -6,6 +6,18 @@ local web UI on `127.0.0.1` (port `services.auto-review.port`, default 8787).
 
 It replaces the Spain G2N sprint poller in `~/.agents/local/spain-review/`, which stays there as an archive.
 
+## Security
+
+The security tab lists revisions that need an independent review when the local security adapter is installed.
+Open a revision and choose **Start review in T3**. The worker calls the trusted adapter for an eligibility check
+and a fixed brief. The tool-enabled T3 thread runs a restricted review helper. It receives no raw PR text.
+Completed verdicts survive restarts and have no time limit. A new push needs a fresh review.
+
+**Approve as sgiath** is available only after a clean verdict. Confirm the displayed revision separately.
+The worker rechecks eligibility and the reviewed change before submitting the pinned approval. Pause and quiet
+hours stop launches and submissions. Dry run prevents submission. This manual flow does not change automatic
+review settings. The local adapter and its data belong outside the public package.
+
 ## How a review runs
 
 1. **Discover.** Every poll interval, for each enabled watched repo, list the open MRs/PRs that request review from

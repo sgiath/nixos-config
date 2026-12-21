@@ -17,6 +17,7 @@ from urllib.parse import parse_qs, urlparse
 
 from . import note, settings as settings_mod
 from .engine import ActionError, Engine
+from .security import Refused, Security
 from .settings import SettingsError, SettingsFile, nix_fallbacks
 from .store import ACTIVE, Store
 
@@ -37,6 +38,7 @@ class Worker:
     def __init__(self, engine: Engine, settings: SettingsFile):
         self.engine = engine
         self.settings = settings
+        self.security = Security(engine)
         self.actions: queue.Queue = queue.Queue()
         self.stopping = threading.Event()
         self.poll_now = threading.Event()
@@ -69,6 +71,9 @@ class Worker:
                 name, args = self.actions.get_nowait()
             except queue.Empty:
                 return
+            if name == "security":
+                self.security.execute(*args)
+                continue
             if name == "poll":
                 continue
             try:
@@ -281,6 +286,8 @@ def _handler(app: App):
             return self._send(status, body)
 
         def _get(self, path: str, query: dict):
+            if path == "/api/security":
+                return 200, app.worker.security.rows()
             if path == "/api/status":
                 return 200, app.status()
             if path == "/api/settings":
@@ -305,6 +312,14 @@ def _handler(app: App):
 
         def _post(self, path: str, query: dict):
             body = self._body()
+            if match := re.fullmatch(r"/api/security/([1-9][0-9]{0,9})/([a-f0-9]{40})", path):
+                if self.headers.get_all("Origin") != ["http://" + self.headers["Host"]] or not isinstance(body, dict):
+                    return 403, {"error": "same-origin confirmation required"}
+                try:
+                    app.worker.security.enqueue(app.worker, int(match[1]), match[2], body)
+                except Refused as exc:
+                    raise Conflict(str(exc)) from exc
+                return 202, {"accepted": True}
             if path == "/api/poll":
                 app.worker.submit("poll")
                 return 202, {"accepted": True}
@@ -358,7 +373,7 @@ def _handler(app: App):
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:")
+            self.send_header("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(data)
 

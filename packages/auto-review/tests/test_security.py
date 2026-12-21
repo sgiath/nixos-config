@@ -1,0 +1,165 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from auto_review.server import App, _handler
+
+
+class SecurityTest(unittest.TestCase):
+    def setUp(self):
+        self.home = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(Path, "home", return_value=self.home))
+        self.settings = Mock()
+        self.settings.get.return_value = {"paused": False, "dry_run": False}
+        self.t3 = Mock()
+        self.head = "a" * 40
+        self.row = {"number": 123, "head": self.head, "hold": 8}
+        self.key = f"/api/security/123/{self.head}"
+        self.engine = Mock()
+        self.engine.runs = self.home / "runs"
+        self.engine.quiet.return_value = (False, None)
+        self.setup_app()
+
+    def setup_app(self):
+        self.app = App(self.engine, Mock(), self.settings, self.t3, 0)
+        self.http = ThreadingHTTPServer(("127.0.0.1", 0), lambda *args: handler(*args))
+        self.app.port = self.http.server_port
+        handler = _handler(self.app)
+        threading.Thread(target=self.http.serve_forever, kwargs={"poll_interval": 0.01}).start()
+        self.addCleanup(self.http.server_close)
+        self.addCleanup(self.http.shutdown)
+        self.origin = f"http://127.0.0.1:{self.app.port}"
+
+    def request(self, action=None, origin=None):
+        con = http.client.HTTPConnection("127.0.0.1", self.app.port, timeout=5)
+        try:
+            headers = {"Content-Type": "application/json", "Origin": origin or self.origin}
+            con.request("POST" if action else "GET", self.key if action else "/api/security",
+                        json.dumps(action) if action else None, headers)
+            r = con.getresponse()
+            return r.status, json.loads(r.read())
+        finally:
+            con.close()
+
+    def test_security_is_a_view_of_auto_review(self):
+        status, items = self.request()
+        self.assertEqual(status, 200)
+        self.assertEqual(items, [])
+        self.t3.launch.assert_not_called()
+
+    def enable(self):
+        self.engine.settings.return_value = {"paused": False, "dry_run": False,
+                                             "repos": {"github:CrazyEggInc/ce": {"enabled": True}}}
+        self.engine.t3 = self.t3
+        self.t3.launch.return_value = {"url": "https://app.t3.codes/threads/test/example"}
+        self.backend = self.enterContext(patch("auto_review.security.Security.call"))
+        self.holds = [self.row]
+
+        def call(action, **args):
+            if action == "list":
+                return self.holds
+            if action == "prepare":
+                self.folder = self.app.worker.security.results / args["ticket"]
+                self.folder.mkdir(parents=True)
+                (self.folder / "request").write_text(json.dumps([123, self.head, "b" * 40]))
+                return dict(base="b" * 40, project="demo", message="review")
+            if action == "confirm":
+                return {"submitted": True}
+            self.fail(action)
+
+        self.backend.side_effect = call
+
+    def start(self):
+        token = self.request()[1][0]["token"]
+        action = {"action": "start", "token": token}
+        self.assertEqual(self.request(action, origin="https://elsewhere.invalid")[0], 403)
+        self.assertEqual(self.request(action)[0], 202)
+        self.assertEqual(self.request(action)[0], 409)
+        self.app.worker._actions()
+        self.t3.launch.assert_called_once()
+        selection = self.t3.launch.call_args.kwargs["selection"]
+        self.assertEqual((selection.provider, selection.model, selection.effort),
+                         ("claudeAgent", "claude-mythos-5-2", "high"))
+        self.assertEqual(self.request()[1][0]["status"], "running")
+
+    def test_completed_review_survives_time_restart_and_needs_fresh_confirmation(self):
+        self.enable()
+        self.start()
+        (self.folder / "result").write_text(json.dumps(dict(decision="clean", summary="Reviewed everything")))
+        self.setup_app()
+        with patch("auto_review.security.time.time", return_value=4000000000):
+            item = self.request()[1][0]
+            self.assertEqual(item["status"], "clean")
+            self.assertEqual(item["summary"], "Reviewed everything")
+            self.assertFalse(any(c.args[0] == "confirm" for c in self.backend.call_args_list))
+            action = {"action": "approve", "token": item["token"]}
+            self.assertEqual(self.request(action)[0], 202)
+            self.app.worker._actions()
+            self.backend.assert_called_with("confirm", **self.row, base="b" * 40, ticket=self.folder.name)
+            self.assertEqual(self.request(action)[0], 409)
+            self.assertEqual(self.request()[1][0]["status"], "submitted")
+
+    def test_changed_head_and_uncertain_results_cannot_be_approved(self):
+        self.enable()
+        self.start()
+        for verdict in ("malicious", "unsure"):
+            (self.folder / "result").write_text(json.dumps(dict(decision=verdict, summary="Check")))
+            self.assertIsNone(self.request()[1][0]["token"])
+        self.holds[:] = [dict(self.row, head="c"*40, hold=9)]
+        item = self.request()[1][0]
+        self.assertEqual(item["status"], "ready")
+        self.assertEqual(self.request({"action":"approve", "token":item["token"]})[0], 409)
+
+    def test_queued_confirmation_rechecks_dry_run_and_pause(self):
+        self.enable()
+        self.start()
+        (self.folder / "result").write_text(json.dumps(dict(decision="clean", summary="Clean")))
+        for flag in ("paused", "dry_run"):
+            action = {"action": "approve", "token": self.request()[1][0]["token"]}
+            self.assertEqual(self.request(action)[0], 202)
+            with patch.dict(self.engine.settings.return_value, {flag: True}):
+                self.app.worker._actions()
+        self.assertFalse(any(c.args[0] == "confirm" for c in self.backend.call_args_list))
+
+    def test_launch_failure_allows_an_immediate_retry(self):
+        self.enable()
+        self.t3.launch.side_effect = TimeoutError()
+        token = self.request()[1][0]["token"]
+        self.assertEqual(self.request({"action": "start", "token": token})[0], 202)
+        self.app.worker._actions()
+        self.setup_app()
+        item = self.request()[1][0]
+        self.assertEqual(item["status"], "failed")
+        self.assertTrue(item["token"])
+        self.assertNotEqual(item["token"], token)
+
+    def test_only_a_started_github_write_blocks_retry_after_an_outage(self):
+        self.enable()
+        self.start()
+        (self.folder / "result").write_text(json.dumps(dict(decision="clean", summary="Clean")))
+        backend = self.backend.side_effect
+
+        def outage(action, **args):
+            if action == "confirm":
+                raise TimeoutError()
+            return backend(action, **args)
+
+        self.backend.side_effect = outage
+        token = self.request()[1][0]["token"]
+        self.assertEqual(self.request({"action": "approve", "token": token})[0], 202)
+        self.app.worker._actions()
+        self.setup_app()
+        item = self.request()[1][0]
+        self.assertEqual(item["status"], "clean")
+        self.assertTrue(item["token"])
+        self.assertNotEqual(item["token"], token)
+        (self.folder / "submission").touch()
+        self.setup_app()
+        item = self.request()[1][0]
+        self.assertEqual(item["status"], "submitted")
+        self.assertIsNone(item["token"])

@@ -1405,3 +1405,25 @@ html[data-paused="true"] .orbit-revolve {
     font-size: 18px;
   }
 }
+
+.security-review {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--stroke-faint);
+}
+
+.security-review h2 {
+  color: var(--text-hi);
+  font-size: 18px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.security-summary {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-width: 82ch;
+  line-height: 1.65;
+}

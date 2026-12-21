@@ -7,12 +7,14 @@ import { store, prunePending } from "./store.js";
 import { toast } from "./lib/ui.js";
 import { renderStatus, renderStatusError } from "./views/status.js";
 import { overview } from "./views/overview.js";
+import { security } from "./views/security.js";
 import { history } from "./views/history.js";
 import { review } from "./views/review.js";
 import { settings } from "./views/settings.js";
 import { events } from "./views/events.js";
 
 const ROUTES = [
+  { re: /^\/security(?:\/([1-9][0-9]{0,9})\/([a-f0-9]{40}))?\/?$/, view: security, nav: "security", title: "security" },
   { re: /^\/?$/, view: overview, nav: "overview", title: "overview" },
   { re: /^\/history\/?$/, view: history, nav: "history", title: "history" },
   { re: /^\/review\/(\d+)\/?$/, view: review, nav: null, title: "review" },
