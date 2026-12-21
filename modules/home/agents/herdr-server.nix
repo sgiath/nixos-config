@@ -66,7 +66,7 @@ let
     if ${rawHerdr} status server --json 2>/dev/null |
       ${lib.getExe pkgs.jq} -e '.running == true' >/dev/null; then
       echo "herdr: an unmanaged daemon is already running; finish its panes and stop it before starting herdr-server.service" >&2
-      exit 1
+      exit 78
     fi
   '';
 in
@@ -86,6 +86,9 @@ in
         PartOf = lib.optional graphical "graphical-session.target";
         # A rebuild must not terminate panes or agents.
         X-SwitchMethod = "keep-old";
+        # With RestartSec=5, systemd's default 5-in-10s start limit never trips.
+        StartLimitIntervalSec = 60;
+        StartLimitBurst = 5;
       };
 
       Service = {
@@ -106,6 +109,7 @@ in
           "SSH_TTY"
         ];
         Restart = "on-failure";
+        RestartPreventExitStatus = 78;
         RestartSec = 5;
         TimeoutStartSec = 15;
       };
