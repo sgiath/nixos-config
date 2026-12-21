@@ -1,6 +1,8 @@
-# Fan curve for the RX 6950 XT. Under load the stock curve let the hotspot
-# reach 94 C at 319 W, 1 C below the card's 95 C critical limit; this curve
-# follows the hotspot (junction) and reaches full speed at 92 C.
+# Fan curve and power cap for the RX 6950 XT. Under sustained 332 W load the
+# hotspot reached 97-98 C with an 8-12 C edge delta even at ~94% fan speed
+# (cooler/chassis heat saturation rather than TIM contact). Capping PPT at the
+# driver's 298 W minimum and reaching full fan speed by 88 C keeps the hotspot
+# below the 95 C critical throttle threshold.
 #
 # LACT keys a GPU by its PCI IDs and slot (`1002:73A5-1DA2:D440-0000:3f:00.0`),
 # and Ceres's GPU bus number moves when PCIe devices or BIOS settings change
@@ -19,6 +21,7 @@ let
     apply_settings_timer: 5
     gpus:
       '@GPU_ID@':
+        power_cap: 298
         fan_control_enabled: true
         fan_control_settings:
           mode: curve
@@ -28,9 +31,9 @@ let
           curve:
             50: 0.3
             65: 0.4
-            75: 0.55
-            85: 0.8
-            92: 1.0
+            75: 0.6
+            82: 0.85
+            88: 1.0
           spindown_delay_ms: 5000
           change_threshold: 2
   '';

@@ -85,14 +85,14 @@ let
         gpu_fan_max="''${fmax:-null}"
       fi
 
-      printf '{"ts":"%s","boot_id":"%s","commits":%s,"total_commit_ms":%s,"max_commit_ms":%s,"discardable_bytes":%s,"discardable_extents":%s,"cpu_some_us":%s,"io_some_us":%s,"io_full_us":%s,"memory_some_us":%s,"memory_full_us":%s,"cpu_tctl_c":%s,"gpu_junction_c":%s,"gpu_mem_c":%s,"gpu_power_w":%s,"gpu_junction_max_c":%s,"gpu_edge_max_c":%s,"gpu_power_max_w":%s,"gpu_fan_max_rpm":%s,"gpu_throttle_mask":%s,"gpu_temp_throttle_s":%s,"nvme_c":%s}\n' \
+      printf '{"ts":"%s","boot_id":"%s","commits":%s,"total_commit_ms":%s,"max_commit_ms":%s,"discardable_bytes":%s,"discardable_extents":%s,"cpu_some_us":%s,"io_some_us":%s,"io_full_us":%s,"memory_some_us":%s,"memory_full_us":%s,"cpu_tctl_c":%s,"gpu_junction_c":%s,"gpu_mem_c":%s,"gpu_power_w":%s,"gpu_power_cap_w":%s,"gpu_junction_max_c":%s,"gpu_edge_max_c":%s,"gpu_power_max_w":%s,"gpu_fan_max_rpm":%s,"gpu_throttle_mask":%s,"gpu_temp_throttle_s":%s,"nvme_c":%s}\n' \
         "$(date -u +%FT%TZ)" "$boot_id" \
         "$(commit commits)" "$(commit total_commit_ms)" "$max" \
         "$(cat "$fs/discard/discardable_bytes")" "$(cat "$fs/discard/discardable_extents")" \
         "$(psi cpu some)" "$(psi io some)" "$(psi io full)" "$(psi memory some)" "$(psi memory full)" \
         "$(hwmon k10temp temp1_input 1000)" \
         "$(hwmon amdgpu temp2_input 1000)" "$(hwmon amdgpu temp3_input 1000)" \
-        "$(hwmon amdgpu power1_average 1000000)" \
+        "$(hwmon amdgpu power1_average 1000000)" "$(hwmon amdgpu power1_cap 1000000)" \
         "$gpu_junction_max" "$gpu_edge_max" "$gpu_power_max" "$gpu_fan_max" "$gpu_throttle_mask" "$gpu_temp_throttle_s" \
         "$(nvme_temps)" \
         >> ${dir}/samples.jsonl
