@@ -57,6 +57,13 @@
 
   networking = {
     useDHCP = false;
+    # Both NICs share 192.168.1.0/24; pin the default route to the 10G NIC so
+    # boot/rebuild races do not send all traffic over the 2.5G interface.
+    defaultGateway = {
+      address = "192.168.1.1";
+      interface = "enp57s0";
+      source = "192.168.1.6";
+    };
     interfaces = {
       # 10G Aquantia, atlantic
       enp57s0 = {
@@ -93,6 +100,10 @@
       };
     };
   };
+
+  # Ensure enp57s0 installs its 192.168.1.0/24 link route before enp59s0 so LAN
+  # traffic also prefers the 10G NIC deterministically.
+  systemd.services.network-addresses-enp59s0.after = [ "network-addresses-enp57s0.service" ];
 
   nixpkgs.hostPlatform = "x86_64-linux";
   hardware.cpu.amd.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
