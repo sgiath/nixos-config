@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Draft, create or update a pull request, including its title, body, PR artifacts, repository requirements and T3 registration. Does not monitor CI or merge."
+description: "Draft, create or update a pull request, including its title, body, PR artifacts, repository requirements and T3 registration. Hand new CrazyEgg task PRs to babysit-pr for checks and auto-merge."
 ---
 
 # Create or update a PR
@@ -60,4 +60,8 @@ Publishing rules:
 - On PR updates, inspect `gh pr-artifact list <pr-url> --commit all` and refresh or delete artifacts affected by scope/behavior changes.
 - **Fallback:** if `gh pr-artifact` is unavailable or the host/repo rejects PR artifacts (non-GitHub, GHES, preview disabled), keep essential evidence in the PR body and report the limitation rather than blocking publication unless an artifact was explicitly requested.
 
-Return the PR URL(s) (or drafted text for draft-only requests), published artifact URL(s) if any, concise summary, verification limits, and dependency order. Publication does not authorize merging, auto-merge, deploying, or babysitting.
+## 5. Hand off new CrazyEgg PRs
+
+For a task-owned `CrazyEggInc` PR you just created, record its URL, head, intended base and dependency order in the task context. After publishing evidence, continue through skill://babysit-pr for checks, review feedback and auto-merge. If already babysitting, return to that loop. A requested draft, explicit manual hold, publication-only request, reused PR or metadata edit grants no auto-merge authority. Never enable it at creation.
+
+Return PR and artifact URLs, verification limits, dependency order and actual merge or wait state. For other repositories publication alone ends here. Deployment requires separate authorization.

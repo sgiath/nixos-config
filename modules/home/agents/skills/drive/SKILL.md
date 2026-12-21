@@ -7,7 +7,7 @@ description: "Trigger ONLY when the user invokes $drive / /drive or explicitly a
 
 Run ONLY when the user invokes `/drive` or explicitly asks to drive a plan. This skill replaces the user acting as a for-loop over agent sessions: it starts the next slice, relays nothing by hand, and needs the user only for decisions, merges and deploys, which it puts in the user's inbox rather than in chat.
 
-Invoking it authorizes: committing plan files, launching worker threads that run `own-change` (worktrees, commits, pushes, PRs, babysitting), recording answers and deploy markers in the plan's state directory, and scheduling the driver's own wake-ups. It does not authorize merging, deploying, running migrations, or pushing plan changes before the user approves them. The user merges and deploys every slice.
+Invoking it authorizes: committing plan files, launching worker threads that run `own-change` (worktrees, commits, pushes, PRs, babysitting), recording answers and deploy markers in the plan's state directory, and scheduling the driver's own wake-ups. Workers follow skill://babysit-pr for new task-owned CrazyEgg PRs once the slice gates and delivery order allow it. Leave all other merges to the user. Drive never authorizes deploying or running migrations. Get approval before pushing plan changes.
 
 The driver needs T3 Code thread launch/read/send, PR inventory and scheduler tools. Use live tool documentation;
 if discovery is lazy, make one bounded `orchestrator_capabilities` call before reporting missing capabilities.
@@ -136,7 +136,7 @@ worker's persistent watcher. End the turn after the tick; do not keep a shell sl
      owner is active or ownership is uncertain. Apply the same retained-ID/ambiguous-launch recovery rules as step 8.
 4. **Slices in review**: an idle worker with an active T3 PR watch is waiting normally, not stopped early. Read
    `list_thread_pull_requests` for its thread and its last messages; do not send it back merely because CI/review
-   is pending. When every PR is merge-ready (all checks/reviewers complete and green, no unresolved actionable
+   or an authorized auto-merge is pending. For manual merges only, when every remaining PR is merge-ready (all checks/reviewers complete and green, no unresolved actionable
    threads, Evidence present, the screenshot or recording required by PR policy for UI changes) and the worker handed it back, create one
    merge item for the slice: `NN <title> ready to merge`, the PR URLs in merge order, companions and any migration.
    Delete it when the PRs are merged; update it if a PR stops being ready. If it handed back an

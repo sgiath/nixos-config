@@ -4,8 +4,8 @@
 Usage: pr-state <pr-url> [--record]
 
 Prints the current state with `changed` and `changes`. `changed` is false when the
-head, PR state, check conclusions, reviews and review conversations are the same as at
-the last `--record`; the output then adds the step that ends the wake. Pending checks
+head, target, merge state, auto-merge method, checks, reviews and conversations match
+the last `--record`. The output then adds the step that ends the wake. Pending checks
 count as one state until they complete. Only
 comments and reviews from people other than the authenticated user count: your own
 replies and resolutions, bot conversation comments (summaries, processing notices) and
@@ -53,7 +53,8 @@ def current_state(owner, repo, number):
     viewer = gh("api", "user")["login"]
     pr = gh(
         "pr", "view", str(number), "--repo", f"{owner}/{repo}", "--json",
-        "state,isDraft,headRefOid,mergeable,reviewDecision,statusCheckRollup,reviews",
+        "state,isDraft,headRefOid,baseRefName,mergeable,mergeStateStatus,autoMergeRequest,"
+        "reviewDecision,statusCheckRollup,reviews",
     )
     # `gh pr view` drops the bot marker from logins; the REST user type keeps it.
     comments = [c for page in gh("api", f"repos/{owner}/{repo}/issues/{number}/comments", "--paginate", "--slurp")
@@ -81,7 +82,10 @@ def current_state(owner, repo, number):
         "state": pr["state"],
         "draft": pr["isDraft"],
         "head": pr["headRefOid"],
+        "base": pr["baseRefName"],
         "mergeable": pr["mergeable"],
+        "merge_state": pr["mergeStateStatus"],
+        "auto_merge": (pr["autoMergeRequest"] or {}).get("mergeMethod"),
         "review_decision": pr["reviewDecision"],
         "checks": checks,
         "reviews": sorted(
@@ -97,8 +101,8 @@ def current_state(owner, repo, number):
 def describe(old, new):
     if old is None:
         return ["no recorded state"]
-    changes = [f"{key}: {old.get(key)} -> {new[key]}" for key in ("state", "draft", "head", "mergeable", "review_decision")
-               if old.get(key) != new[key]]
+    fields = ("state", "draft", "head", "base", "mergeable", "merge_state", "auto_merge", "review_decision")
+    changes = [f"{key}: {old.get(key)} -> {new[key]}" for key in fields if old.get(key) != new[key]]
     for name in sorted(set(old["checks"]) | set(new["checks"])):
         if old["checks"].get(name) != new["checks"].get(name):
             changes.append(f"check {name}: {old['checks'].get(name)} -> {new['checks'].get(name)}")

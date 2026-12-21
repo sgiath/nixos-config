@@ -86,6 +86,12 @@ repo when system behavior is unclear or software needs to be added.
   `commit -a` paths you did not change, and undo formatter rewrites only in files your own command touched.
 - Attach PR/MR review comments to a relevant line/range or reply to an existing thread (no floating general review
   comments). Assign the authenticated user when creating a PR or MR.
+- For new task-owned `CrazyEggInc` PRs created under this policy, use skill://babysit-pr to enable GitHub
+  auto-merge once verification, CI and review feedback are complete. An immediate merge is authorized.
+  If only CrazyEgg Security Review is holding the PR for independent approval, enable auto-merge to request
+  that review in #eng_approvals. Never bypass the check. Leave existing PRs, drafts and manual holds alone.
+- A base advance alone is no reason to update a PR. Check for conflicts, incompatible changes and an actual
+  up-to-date requirement. A new PR head needs fresh checks.
 
 ## Tool use and MCPs
 

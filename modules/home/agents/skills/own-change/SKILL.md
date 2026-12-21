@@ -1,13 +1,13 @@
 ---
 name: own-change
-description: "Trigger ONLY when the user says 'own-change', invokes $own-change / /own-change, or explicitly asks to own a change end-to-end through PR readiness (or merge in merge mode)."
+description: "Trigger ONLY when the user says 'own-change', invokes $own-change / /own-change, or explicitly asks to own a change end-to-end through PR readiness or merge."
 ---
 
-# Own a change through merge readiness
+# Own a change through PR delivery
 
 Run ONLY when explicitly invoked (`$own-change`, `/own-change`, or a direct request for `own-change`). Never auto-trigger for generic implementation, bug-fix, commit, or PR requests.
 
-This invocation authorizes creating a task worktree/branch, implementing the change, committing, pushing, publishing PRs via skill://pr, and running skill://babysit-pr until merge-ready. It does not authorize merging, enabling auto-merge, deployment, destructive cleanup, unrelated edits, or bypassing protections. [Merge mode](#merge-mode) adds merging when explicitly requested.
+This invocation authorizes creating a task worktree/branch, implementing the change, committing, pushing, publishing PRs via skill://pr, and running skill://babysit-pr until merge-ready. For new task-owned `CrazyEggInc` PRs, continue through the [auto-merge workflow](../babysit-pr/SKILL.md#crazyegg-auto-merge) by default. Other merges require explicit [merge mode](#merge-mode). Never deploy, perform destructive cleanup, make unrelated edits or bypass protections under this authority.
 
 Assume sgiath is not watching the thread. Decide non-blocking details sensibly and list them in Delivery. To ask sgiath anything, use the harness question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity) with the PR link, blocker, and options (recommendation first); unwatch task PRs before asking. If no question tool is available or returns no answer, leave PRs open and unmerged and lead the final message with the question.
 
@@ -35,23 +35,23 @@ Use skill://verified-work for acceptance gates, runtime checks, handoffs, and bl
 
 - Read skill://conventional-commit and commit all intended task work in coherent commits (never secrets, caches, or unrelated edits).
 - Call skill://pr to publish or update every required PR and companion PR, passing the verified worktree, branch/base, verification evidence, and companion order.
-- Outside merge mode, disable auto-merge and remove the PR from any merge queue before pushing; report if either was active.
-- Run skill://babysit-pr on every task PR and companion until the finish gate passes. In T3, watching and ending the turn is a waiting state; resume from recorded PRs on wakes rather than recreating worktrees or PRs.
+- Track which PRs this task created under the CrazyEgg policy across wakes. Reusing an existing PR does not enroll it. Before further edits or pushes, follow the babysitter's rules for pausing a pending merge.
+- Run skill://babysit-pr on every task PR and companion through readiness and any authorized auto-merge. In T3, watching and ending the turn is a waiting state; resume from recorded PRs on wakes rather than recreating worktrees or PRs.
 
 ## WIP on pushback
 
 If a task PR is open and sgiath pushes back in any way (disagrees, asks for changes, or questions the diff), mark it WIP immediately before investigating or editing:
 
-1. Convert to draft (`gh pr ready --undo`) and prefix the title with `WIP:`.
+1. Pause your auto-merge and dequeue first. Convert to draft (`gh pr ready --undo`) and prefix the title with `WIP:`.
 2. Confirm auto-merge is off and the PR is not in a merge queue. (If already merged or closed, stop and report immediately.)
-3. Keep draft + `WIP:` while iterating or if handing back unresolved. Once fixed and pushed, remove `WIP:` and mark ready (`gh pr ready`) so CI and reviewers run before resuming babysitting.
+3. Keep draft + `WIP:` while iterating or if handing back unresolved. Once fixed and pushed, honor any ongoing manual hold or draft request. Otherwise remove `WIP:` and mark ready (`gh pr ready`) so CI and reviewers run before resuming babysitting.
 
 ## Merge mode
 
-Applies only when the invocation explicitly requests merging (e.g. `$own-change merge <task>`). Additionally authorizes merging the task's GitHub PRs once skill://babysit-pr's finish gate passes and `--force-with-lease` on the task branch after rebase. Still never authorizes deployment, `--admin`, self-approval, closing PRs, or pushing to the default branch.
+Explicit merge mode (e.g. `$own-change merge <task>`) additionally authorizes merging the task's other GitHub PRs once skill://babysit-pr's finish gate passes and `--force-with-lease` on the task branch after rebase. Still never authorizes deployment, `--admin`, self-approval, closing PRs, or pushing to the default branch.
 
-Immediately before each merge, `git fetch`, re-fetch the PR, and confirm the finish gate on the current head (not `BEHIND`/`DIRTY`, and no newer base commits touching PR files; otherwise rebase, push, and babysit again). Use the repository's normal merge method; wait for merge queues/auto-merge to show merged. Merge companion PRs in order; stop and ask if a deploy is required between merges or a required human approval is missing.
+Immediately before each merge, fetch and recheck the finish gate on the current head and intended base. Update only for a conflict, a real incompatibility or a rule requiring it. Overlapping paths alone do not require a rebase. Use the repository's normal merge method; wait for merge queues/auto-merge to show merged. Merge companion PRs in order; stop and ask if a deploy is required between merges or a required human approval is missing.
 
 ## Delivery
 
-Return PR URL(s), worktree/branch, concise change summary, verification/CI result, review status, merge readiness (and merge commit in merge mode), decisions made, and any blocker needed to resume. Leave worktrees available and, outside merge mode, leave PRs open for sgiath.
+Return PR URL(s), worktree/branch, concise change summary, verification/CI result, review status, merge readiness (and merge commit when merged), decisions made, and any blocker needed to resume. Leave worktrees available. Hand back PRs outside merge authority open for sgiath.
