@@ -12,10 +12,9 @@
 let
   inherit (stdenv.hostPlatform) system;
 
-  # Hosts that do not trust Ceres's signing key build their own system: the
-  # local flake is evaluated here and only derivations are copied, then the
-  # host builds and switches. --no-reexec keeps the local nixos-rebuild
-  # instead of re-executing the target's (aarch64 on juno<N>).
+  # Build on the aarch64 host. Skip the attempt to run its nixos-rebuild on
+  # Ceres until the fallback works on a native deployment. See
+  # UPSTREAM-WORKAROUNDS.md#cross-architecture-nixos-rebuild-no-reexec.
   deployNative = writeShellScript "deploy-native" ''
     set -euo pipefail
     host=$1
@@ -38,7 +37,7 @@ let
     # Cached outputs may predate daemon signing; sign only this deployment closure.
     sudo nix store sign --recursive --key-file /run/secrets/nix-signing-key "$toplevel"
     NIX_SSHOPTS="''${NIX_SSHOPTS:+$NIX_SSHOPTS }-o IdentityAgent=$SSH_AUTH_SOCK" \
-      nixos-rebuild switch --sudo --no-reexec --store-path "$toplevel" \
+      nixos-rebuild switch --sudo --store-path "$toplevel" \
       --target-host "sgiath@$address" --use-substitutes
   '';
 in
@@ -455,9 +454,7 @@ writeShellScriptBin "update" ''
         ${deployNative} "$deploy_host" "$address" "$flake" "$@"
         ;;
       local)
-        # Re-exec would build nixos-rebuild from '<nixpkgs/nixos>', which needs
-        # nixos-config on NIX_PATH; the toplevel is already built and validated.
-        nixos-rebuild switch --sudo --no-reexec --store-path "''${toplevels[$deploy_host]}"
+        nixos-rebuild switch --sudo --store-path "''${toplevels[$deploy_host]}"
         ;;
     esac
     status=$?

@@ -188,10 +188,9 @@ stdenv.mkDerivation (finalAttrs: {
     changelog = "https://github.com/pingdotgg/t3code/releases/tag/v${finalAttrs.version}";
     license = lib.licenses.mit;
     sourceProvenance = [ lib.sourceTypes.binaryNativeCode ];
-    # `node --build-sea` output fails on arm64 kernels with 16 or 64 KiB pages
-    # (https://github.com/nodejs/node/issues/67048). Upstream injects the blob
-    # with postject instead (scripts/lib/linux-arm64-sea.ts); add aarch64-linux
-    # once Node fixes it or the repack does the same.
+    # Our Node 26 repack needs https://github.com/nodejs/node/issues/67048
+    # fixed for 16/64 KiB pages. Restore aarch64-linux after validating the
+    # repack and the GNU-only ffi-rs archive (t3code-nightly-arm64-sea-page-size).
     platforms = [ "x86_64-linux" ];
     mainProgram = "t3";
   };
