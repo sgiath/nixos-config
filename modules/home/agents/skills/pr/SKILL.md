@@ -1,11 +1,11 @@
 ---
 name: pr
-description: "Draft, create or update a pull request, including its title, body, repository requirements and T3 registration. Does not monitor CI or merge."
+description: "Draft, create or update a pull request, including its title, body, PR artifacts, repository requirements and T3 registration. Does not monitor CI or merge."
 ---
 
 # Create or update a PR
 
-Own PR publication and description updates. Read skill://write-as-sgiath before composing text in sgiath's name (present the work as his own; never add model or harness attribution). Use `CONTEXT.md` domain language when present. CI/review waiting belongs to skill://babysit-pr. Honor draft-only requests without publishing.
+Own PR publication, description updates, and GitHub PR artifacts. Read skill://write-as-sgiath before composing text in sgiath's name (present the work as his own; never add model or harness attribution). Use `CONTEXT.md` domain language when present. CI/review waiting belongs to skill://babysit-pr. Honor draft-only requests without publishing.
 
 Consume skill://verified-work's gate results and blocker rules without restarting implementation. Before opening a ready PR or marking a draft ready, any unmet required gate needs sgiath's decision; an explicitly requested draft or description update may accurately record open blockers.
 
@@ -18,12 +18,12 @@ Consume skill://verified-work's gate results and blocker rules without restartin
 
 ## 2. Write title and body
 
-Lead with the concrete problem and resulting behavior, grounded in the final diff. Rewrite when later fixes change scope.
+Lead with the concrete problem and resulting behavior, grounded in the final diff. Rewrite when later fixes change scope. Keep the PR body self-contained — GitHub Pull Request Artifacts are an opt-in Feature Preview and do not appear in notifications, CLI views, or T3 previews.
 
 - **Title:** follow recent merged PR conventions (titles often become commit messages). Lead with the outcome, not the mechanism: `perf(server): cut websocket frame size by 70% with compression`, not `perf(server): negotiate permessage-deflate on the websocket`. Never open the body with a function/file inventory.
 - **Summary:** 1–2 sentences on the trigger and resulting behavior. Add a small, readable Mermaid flowchart (for branches) or sequence diagram (for cross-component interactions) when it helps reviewers — use domain language and keep labels unclipped at normal PR width. A diagram explains behavior; it does not replace runtime screenshots/video.
-- **Evidence:** cite actual runtime proof:
-  - Visual/UI changes require embedded media (screenshot for static state; short video for transitions/interactions).
+- **Evidence:** cite actual runtime proof concisely and link any published PR artifacts:
+  - Visual/UI changes require embedded media (primary screenshot for static state; short video for transitions/interactions).
   - Behavior fixes cite the failing-before (unchanged baseline) and passing-after test/command and what it proves (report post-fix mutations as mutation checks, not failing-before runs).
   - Refactors cite existing tests or comparison output. State verification limits honestly; never invent runs.
 - **Merge Danger:** follow the template's fields; otherwise state **Reversible** (whether revert undoes it, naming migrations, data writes, external effects, or deploy order) and **Impact** (what can break).
@@ -35,11 +35,29 @@ Inspect the diff for UI changes, including error, banner, empty, and dialog stat
 
 Keep evidence captures outside tracked git files; never commit them or link repo blob URLs. Upload via native `gh` attachments: write local references (`![After](./after.png)`) in the temporary body file and pass `--body-file /tmp/pr-body.md --attach ./after.png` on `gh pr create` / `gh pr edit` so `gh` replaces them inline with durable GitHub URLs. Verify the saved PR renders every image/video with zero leftover local paths.
 
-## 3. Publish and register in T3
+## 3. Publish PR and register in T3
 
 - Pass the multiline body via `--body-file` with explicit `--repo`, `--base`, and `--head`. Assign the authenticated user and apply required labels at creation. Check title, body, captions, and attachments for secrets or private details before posting.
 - Open a non-draft PR once implementation and required verification are complete unless a draft was requested. After an ambiguous creation error, re-check for duplicates before retrying.
-- **GraphQL rate limit fallback:** if `gh pr create` / `gh pr edit` fails on GraphQL quota (`gh api rate_limit --jq .resources.graphql`), create via REST (`gh api repos/<owner>/<repo>/pulls -f title=... -f head=... -f base=... -F body=@<file>`) and set assignee/labels via REST issues endpoints. `--attach` waits until reset.
+- **GraphQL rate limit fallback:** if `gh pr create` / `gh pr edit` fails on GraphQL quota (`gh api rate_limit --jq .resources.graphql`), create via REST (`gh api repos/<owner>/<repo>/pulls -f title=... -f head=... -f base=... -F body=@<file>`) and set assignee/labels via REST issues endpoints. `--attach` waits until reset (`gh pr-artifact` uses REST directly).
 - When T3 exposes `link_pull_request`, link the full URL immediately after creation (and every companion/stack layer). Call `list_thread_pull_requests` before finishing to catch missing links and report any linking failure.
 
-Return the PR URL(s) (or drafted text for draft-only requests), concise summary, verification limits, and dependency order. Publication does not authorize merging, auto-merge, deploying, or babysitting.
+## 4. Publish PR artifacts
+
+Use GitHub PR artifacts (`gh pr-artifact`) intentionally whenever a PR has supporting proof or review structure richer than a few lines in the description — skip them only for trivial PRs (typos, single-line bumps, tiny obvious fixes).
+
+- **Visual evidence (`generic` Markdown, e.g. `visual-evidence`):** full before/after screenshot galleries, edge states (error, empty, banner, dialog, responsive), captions, and walkthrough recordings via `--attach` (up to 50 files; images PNG/JPG/GIF/WebP/SVG ≤ 10 MiB; videos MP4/MOV/WebM ≤ 100 MiB, server limits may be lower; a standalone `![](./demo.mp4)` paragraph renders as an inline video player). Still embed 1–2 headline visuals inline in the PR body for reviewers without the preview.
+- **Verification reports (`generic` Markdown, e.g. `verification`):** full reproduction commands, failing-before vs passing-after outputs, dry-run/local-write row and side-effect checks, or refactor comparison transcripts — keeps the PR body's **Evidence** section crisp while pinning complete runnable proof to the tested commit.
+- **Interactive walkthroughs and benchmarks (`embedded_html`, e.g. `walkthrough`, `benchmarks`):** guided code tours for complex multi-file or architectural changes (grouped by flow/concept rather than alphabetical diff), interactive before/after performance/benchmark charts, or filterable impact/migration matrices. Write a single self-contained `.html` file with inline CSS/JS/SVG, zero external CDN or network requests, and dark mode (matching `sgiath.dev` or honoring `prefers-color-scheme`). `--attach` is not supported for `embedded_html`.
+
+Publishing rules:
+
+- Publish once the PR exists using explicit `--repo` (or the PR URL), a stable semantic `--name`, and `--body-file` (`gh pr-artifact publish <pr-url> --name verification --body-file /tmp/verification.md [--attach ...]`). Stable names update in place as new versions; artifact name and type (`generic` vs `embedded_html`) cannot change after creation.
+- Pin `--commit` to the full 40-character lowercase SHA actually verified (omitting `--commit` pins to the current PR head). Use `--commit ''` only for commit-independent guides, never to hide stale runtime proof.
+- Apply skill://write-as-sgiath to every artifact: plain direct writing in sgiath's voice, no model or harness attribution, no council scoreboards or internal review ledgers, and check all text, HTML, and attachments for secrets or private details.
+- Link published artifact URLs (`<pr-url>/artifacts/<number>`) from the PR body's **Evidence** or **Summary** section. On a new PR, create the PR, publish its artifacts, then update the body to add the links; on an existing PR, publish artifacts first and include their links in the body edit.
+- Check both exit status and piped output (`status\tnumber\tname\tsource\treason`). Partial attachment failures still save the artifact and exit non-zero — inspect before retrying to avoid duplicate uploads. Verify Markdown artifacts contain zero leftover local paths.
+- On PR updates, inspect `gh pr-artifact list <pr-url> --commit all` and refresh or delete artifacts affected by scope/behavior changes.
+- **Fallback:** if `gh pr-artifact` is unavailable or the host/repo rejects PR artifacts (non-GitHub, GHES, preview disabled), keep essential evidence in the PR body and report the limitation rather than blocking publication unless an artifact was explicitly requested.
+
+Return the PR URL(s) (or drafted text for draft-only requests), published artifact URL(s) if any, concise summary, verification limits, and dependency order. Publication does not authorize merging, auto-merge, deploying, or babysitting.

@@ -62,6 +62,9 @@ After a behavior change, rerun affected checks and replace media that depicts ch
 Reuse earlier evidence only with an explicit applicability reason: unchanged code path, inputs,
 configuration and dependencies. A comment-only commit need not restart a service. Keep the
 original tested revision visible; never relabel an old capture as proof of a newer runtime.
+For GitHub PR artifacts, do not bump an artifact's `--commit` to a newer head SHA without
+rerunning its check unless the artifact body keeps the original tested SHA and applicability
+reason explicit.
 An unavailable required runtime gate follows the skill's blocker rule.
 
 ## Data-writing tools

@@ -42,4 +42,4 @@ code that the question may replace, and summarize the useful findings, disagreem
 
 Report in the final reply: rounds, a score table with one row per member and one column per round (`no score`
 when a member gave none), fixed and declined findings with reasons, and open disagreements. Do not put the table
-or model credits in a PR description or comment written in the user's name.
+or model credits in a PR description, PR artifact, or comment written in the user's name.

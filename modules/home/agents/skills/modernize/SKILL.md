@@ -23,7 +23,7 @@ Fetch the latest base and PR head, record the exact pre-rebase head SHA, and rea
 
 ## Choose a disposition before pushing
 
-- **MODERNIZE:** Goal and shape still fit. Rebase onto fetched base, resolve conflicts preserving intent and newer invariants (reassess if a conflict reveals an architecture clash), inspect `git range-diff` and the final diff, run focused checks for the touched area, and push with `--force-with-lease`.
+- **MODERNIZE:** Goal and shape still fit. Rebase onto fetched base, resolve conflicts preserving intent and newer invariants (reassess if a conflict reveals an architecture clash), inspect `git range-diff` and the final diff, run focused checks for the touched area, and push with `--force-with-lease`. Check `gh pr-artifact list <pr-url> --commit all` after pushing: rebasing changes the head SHA and hides commit-pinned artifacts from the default tab, so refresh affected artifacts via skill://pr when checks re-run or report stale artifacts explicitly.
 - **REWORK:** Goal still holds, but a mechanical rebase preserves the wrong design. Explain the smallest credible rewrite and stop before pushing unless rework was asked.
 - **CLOSE:** Superseded, obsolete, or not worth the cost. Cite concrete evidence and stop. Do not rebase or close without permission (unless invoked under skill://catch-up DROP authority).
 
