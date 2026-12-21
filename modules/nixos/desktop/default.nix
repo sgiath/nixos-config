@@ -13,6 +13,10 @@
   config = lib.mkIf config.sgiath.roles.desktop.enable {
     home-manager.users.sgiath.sgiath.roles.desktop.enable = true;
     services.pcscd.enable = true;
+    # Lingering user sessions poll pcscd while seat0 sits at greetd; keep
+    # Polkit's active-seat restriction intact but drop the 1/s rejection spam.
+    systemd.services.pcscd.serviceConfig.LogFilterPatterns =
+      "~IsClientAuthorized.*NOT authorized for action: access_pcsc|Rejected unauthorized PC/SC client";
     # Proton Mail Bridge self-signed CA for 127.0.0.1. aerc uses the
     # system bundle; `trust anchor` does not persist on NixOS.
     security.pki.certificateFiles = [ ./protonmail-bridge.crt ];

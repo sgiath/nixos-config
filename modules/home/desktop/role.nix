@@ -90,7 +90,13 @@ in
       hex.enable = true;
       pandoc.enable = true;
       # Share the YubiKey CCID interface with pcscd (enabled by the desktop NixOS role).
-      gpg.scdaemonSettings.disable-ccid = true;
+      # GnuPG's PC/SC backend logs `pcsc_list_readers failed` every second when
+      # no card is inserted (~30 MiB / 420k lines/week), and systemd does not
+      # support LogFilterPatterns= on per-user units.
+      gpg.scdaemonSettings = {
+        disable-ccid = true;
+        log-file = "/dev/null";
+      };
       obs-studio = {
         enable = true;
         plugins = with pkgs.obs-studio-plugins; [
