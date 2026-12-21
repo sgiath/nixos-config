@@ -1,6 +1,8 @@
 {
   lib,
   stdenv,
+  # KaTrain 1.21 requires Python <3.14. Use the default interpreter when
+  # pyproject.toml allows it (UPSTREAM-WORKAROUNDS.md#katrain-kivy-python-api).
   python313Packages,
   fetchFromGitHub,
   fetchPypi,
@@ -11,55 +13,12 @@
   imagemagick,
   bzip2,
   ocl-icd,
-  mtdev,
   openssl,
   zlib,
 }:
 
 let
-  # KaTrain 1.20 targets the Kivy 2.3 API (kivy.core.audio, ...); nixpkgs ships
-  # a Kivy master snapshot that already renamed those modules. Pin the 2.3.1
-  # release, which in turn only supports Python <= 3.13. nixpkgs' Cython 3.2
-  # dropped the Py2 `long` builtin, so strip its three remaining uses, and
-  # Cython 3.3 rejects the dead PY2 `dict_keys` branch in RenderContext.apply
-  # (all already gone on Kivy master).
-  python3Packages = python313Packages.overrideScope (
-    _final: prev: {
-      kivy = prev.kivy.overridePythonAttrs (old: {
-        version = "2.3.1";
-        src = fetchFromGitHub {
-          owner = "kivy";
-          repo = "kivy";
-          rev = "2.3.1";
-          hash = "sha256-q8BoF/pUTW2GMKBhNsqWDBto5+nASanWifS9AcNRc8Q=";
-        };
-        postPatch = ''
-          substituteInPlace pyproject.toml \
-            --replace-fail "setuptools~=69.2.0" "setuptools" \
-            --replace-fail "wheel~=0.44.0" "wheel" \
-            --replace-fail "cython>=0.29.1,<=3.0.11" "cython" \
-            --replace-fail "packaging~=24.0" packaging
-          substituteInPlace kivy/lib/mtdev.py \
-            --replace-fail "LoadLibrary('libmtdev.so.1')" "LoadLibrary('${lib.getLib mtdev}/lib/libmtdev.so.1')"
-          substituteInPlace kivy/weakproxy.pyx \
-            --replace-fail "return long(self.__ref__())" "return int(self.__ref__())"
-          substituteInPlace kivy/graphics/context_instructions.pyx \
-            --replace-fail "cdef long i = long(h * 6.0)" "cdef long i = int(h * 6.0)"
-          substituteInPlace kivy/graphics/opengl.pyx \
-            --replace-fail "isinstance(indices, (long, int))" "isinstance(indices, int)" \
-            --replace-fail "isinstance(data, (long, int))" "isinstance(data, int)"
-          substituteInPlace kivy/graphics/instructions.pyx \
-            --replace-fail "keys = self.state_stacks.keys()" "keys = list(self.state_stacks.keys())"
-        '';
-        build-system = [
-          prev.setuptools
-          prev.cython
-        ];
-      });
-    }
-  );
-
-  pysgf = python3Packages.buildPythonPackage rec {
+  pysgf = python313Packages.buildPythonPackage rec {
     pname = "pysgf";
     version = "1.1.0";
     pyproject = true;
@@ -69,8 +28,8 @@ let
       hash = "sha256-8PaRzU9Fj+ozR/mWUY2SZvI3bEX8J4t+n2rQZRjGlUk=";
     };
 
-    build-system = [ python3Packages.hatchling ];
-    dependencies = [ python3Packages.chardet ];
+    build-system = [ python313Packages.hatchling ];
+    dependencies = [ python313Packages.chardet ];
 
     pythonImportsCheck = [ "pysgf" ];
 
@@ -101,7 +60,7 @@ let
     src = "${src}/katrain/KataGo/katago";
   };
 in
-python3Packages.buildPythonApplication {
+python313Packages.buildPythonApplication {
   pname = "katrain";
   inherit version src;
   pyproject = true;
@@ -114,9 +73,9 @@ python3Packages.buildPythonApplication {
 
   pythonRelaxDeps = [ "chardet" ];
 
-  build-system = [ python3Packages.hatchling ];
+  build-system = [ python313Packages.hatchling ];
 
-  dependencies = with python3Packages; [
+  dependencies = with python313Packages; [
     certifi
     chardet
     docutils
@@ -148,9 +107,10 @@ python3Packages.buildPythonApplication {
     export HOME=$(mktemp -d)
   '';
 
-  nativeCheckInputs = [ python3Packages.pytestCheckHook ];
+  nativeCheckInputs = [ python313Packages.pytestCheckHook ];
 
-  # Launches the KataGo engine (needs an OpenCL device).
+  # KaTrain 1.21 runs a real OpenCL engine here. Re-enable with a fast
+  # sandbox backend (UPSTREAM-WORKAROUNDS.md#katrain-opencl-test-exclusion).
   disabledTests = [ "test_ai_strategies" ];
 
   desktopItems = [

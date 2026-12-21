@@ -29,7 +29,6 @@ mkShell {
     gh
     gnupg
     jq
-    nix-prefetch
     perl
     prefetch-npm-deps
   ];

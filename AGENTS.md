@@ -53,9 +53,9 @@ nixos-rebuild switch --sudo --flake '.#<host>'
   the desktop role.
 - Secrets are SOPS-encrypted in `secrets/` and decrypted via host SSH keys (`sops.secrets` runtime files only). Never
   reintroduce git-crypt, plaintext secrets in Nix/store, or distribute Ceres's build-signing private key to Vesta.
-- Custom packages must be registered in `packages/default.nix`. Never use `nix-shell` shebangs in update scripts (add
-  tools to `shells/default.nix`), never compute hashes before detecting a version change, and never copy
-  `packages/relay-tester/update.sh`'s legacy `nix-shell` lockfile step.
+- Custom packages must be registered in `packages/default.nix`. Put updater tools in `shells/default.nix`. Never use
+  `nix-shell` shebangs in update scripts, spawn `nix-shell` to generate a lockfile or compute hashes before detecting
+  a version change.
 - Never switch `modules/nixos/services/executor.nix` to `:latest`: an unchanged systemd unit is not restarted on switch,
   so the image would never refresh.
 - Before editing canonical docs (`README.md`), read relevant active Agent Notes and implementation code; report any

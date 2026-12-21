@@ -1,94 +1,66 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Usage:
-#   ./update.sh            # Update to latest master commit
-#   ./update.sh <commit>   # Update to commit
-#   ./update.sh <tag>      # Update to tag
-
+# Accept a commit, tag or release version. Default to the latest master commit.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-DEFAULT_NIX="${SCRIPT_DIR}/default.nix"
-CARGO_LOCK="${SCRIPT_DIR}/Cargo.lock"
-REPO_URL="https://github.com/mikedilger/relay-tester.git"
-OWNER="mikedilger"
-REPO="relay-tester"
-BRANCH="master"
-
-if [[ -n "${1:-}" ]]; then
-	VERSION_IN="${1}"
-	echo "==> Updating relay-tester to specified version ${VERSION_IN}"
-	if [[ "${VERSION_IN}" =~ ^[0-9a-fA-F]{7,40}$ ]]; then
-		REF="${VERSION_IN}"
-	elif [[ "${VERSION_IN}" == v* ]]; then
-		REF="${VERSION_IN}"
-	else
-		REF="v${VERSION_IN}"
-	fi
-else
-	echo "==> Fetching latest relay-tester commit from ${BRANCH}..."
-	REF="$(gh api "repos/${OWNER}/${REPO}/commits/${BRANCH}" --jq .sha)"
-	if [[ -z "${REF}" ]]; then
-		echo "ERROR: Could not resolve refs/heads/${BRANCH} for ${REPO_URL}" >&2
-		exit 1
-	fi
-	VERSION_IN="${REF}"
-	echo "    Latest commit: ${REF}"
+DEFAULT_NIX="$SCRIPT_DIR/default.nix"
+REPO=mikedilger/relay-tester
+REF=${1:-}
+if [[ -z "$REF" ]]; then
+	echo "==> Fetching latest relay-tester commit..."
+	REF=$(gh api "repos/$REPO/commits/master" --jq .sha)
+	[[ "$REF" =~ ^[0-9a-f]{40}$ ]] || {
+		echo "No master revision for $REPO" >&2; exit 1
+	}
+elif [[ ! "$REF" =~ ^[0-9a-fA-F]{7,40}$ && "$REF" != v* ]]; then
+	REF="v$REF"
 fi
 
-CURRENT_REV=$(grep 'rev = "' "${DEFAULT_NIX}" | head -1 | sed 's/.*rev = "\([^"]*\)";/\1/')
-if [[ "${REF}" == "${CURRENT_REV}" ]]; then
-	echo "==> Already at commit ${REF}, nothing to do"
+CURRENT_REV=$(sed -n 's/^    rev = "\([^"]*\)";/\1/p' "$DEFAULT_NIX")
+if [[ "$REF" == "$CURRENT_REV" ]]; then
+	echo "==> Already at $REF, nothing to do"
 	exit 0
 fi
 
-echo "==> Updating from ${CURRENT_REV} to ${REF}"
+echo "==> Updating relay-tester from $CURRENT_REV to $REF"
+SOURCE=$(nix flake prefetch --json "github:$REPO/$REF")
+SRC_HASH=$(jq -er .hash <<<"$SOURCE")
+SRC=$(jq -er .storePath <<<"$SOURCE")
+VERSION=$(sed -n 's/^version = "\([^"]*\)".*/\1/p' "$SRC/Cargo.toml")
+[[ -n "$VERSION" ]] || {
+	echo "No package version in Cargo.toml" >&2; exit 1
+}
 
-TMPDIR="$(mktemp -d)"
-trap 'rm -rf "${TMPDIR}"' EXIT
-
-echo "==> Computing source hash..."
-SRC_JSON=$(nix flake prefetch --json "github:${OWNER}/${REPO}/${REF}")
-SRC_HASH=$(echo "${SRC_JSON}" | jq -r '.hash')
-echo "    Source hash: ${SRC_HASH}"
-
-echo "==> Updating Cargo.lock..."
-gh repo clone "${OWNER}/${REPO}" "${TMPDIR}/src" -- --no-checkout --depth 1
-git -C "${TMPDIR}/src" fetch --depth 1 origin "${REF}"
-git -C "${TMPDIR}/src" checkout --detach FETCH_HEAD
-VERSION="${VERSION_IN#v}"
-
-if [[ "${VERSION}" == "${VERSION_IN}" ]]; then
-	SRC_VERSION=$(grep '^version =' "${TMPDIR}/src/Cargo.toml" | head -1 | sed -n 's/version = "\([^"]*\)".*/\1/p')
-	if [[ -n "${SRC_VERSION}" ]]; then
-		VERSION="${SRC_VERSION}"
-	fi
-fi
-
-if [[ ! -f "${TMPDIR}/src/Cargo.lock" ]]; then
-	nix-shell -p cargo rustc --run "cd '${TMPDIR}/src' && cargo generate-lockfile"
-fi
-cp "${TMPDIR}/src/Cargo.lock" "${CARGO_LOCK}"
-
-echo "==> Updating default.nix..."
-VERSION="${VERSION}" perl -0pi -e 's#version = "[^"]+";#"version = \"$ENV{VERSION}\";"#e' "${DEFAULT_NIX}"
-REF="${REF}" perl -0pi -e 's#(src = fetchFromGitHub \{\n(?:(?!  \};).*\n)*?    rev = ")[^"]+(";)#$1 . $ENV{REF} . $2#es' "${DEFAULT_NIX}"
-SRC_HASH="${SRC_HASH}" perl -0pi -e 's#(src = fetchFromGitHub \{\n(?:(?!  \};).*\n)*?    hash = ")[^"]+(";)#$1 . $ENV{SRC_HASH} . $2#es' "${DEFAULT_NIX}"
-
-if ! grep -Fq "version = \"${VERSION}\";" "${DEFAULT_NIX}"; then
-	echo "ERROR: version was not updated in ${DEFAULT_NIX}" >&2
-	exit 1
-fi
-if ! grep -Fq "rev = \"${REF}\";" "${DEFAULT_NIX}"; then
-	echo "ERROR: rev was not updated in ${DEFAULT_NIX}" >&2
-	exit 1
-fi
-if ! grep -Fq "hash = \"${SRC_HASH}\";" "${DEFAULT_NIX}"; then
-	echo "ERROR: source hash was not updated in ${DEFAULT_NIX}" >&2
+echo "==> Computing cargo vendor hash..."
+cd "$SCRIPT_DIR/../.."
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+# Only the vendor fetcher's own hash mismatch supplies cargoHash.
+if nix build --impure --no-link --no-update-lock-file --inputs-from . --argstr src "$SRC" --expr '
+  { src }:
+  let
+    pkgs = import (builtins.getFlake "nixpkgs") { system = builtins.currentSystem; };
+  in pkgs.rustPlatform.fetchCargoVendor {
+    src = builtins.storePath src;
+    hash = pkgs.lib.fakeHash;
+  }
+' 2>"$log" || ! CARGO_HASH=$(awk '
+  /hash mismatch in fixed-output derivation .*[-]cargo-deps-vendor-staging[.]drv/ { vendor = 1 }
+  vendor && $1 == "got:" && $2 ~ /^sha256-[A-Za-z0-9+\/]{43}=$/ { print $2; found = 1; exit }
+  END { exit !found }
+' "$log"); then
+	cat "$log" >&2
+	echo "Could not determine cargoHash" >&2
 	exit 1
 fi
 
-echo "==> Done! Updated relay-tester to version ${VERSION}"
-echo
-echo "Next steps:"
-echo "  1. Run: nix build '.#relay-tester'"
-echo "  2. If build fails on git dependencies, refresh cargoLock.outputHashes and retry"
+RECIPE=$(VERSION="$VERSION" SRC_HASH="$SRC_HASH" REF="$REF" CARGO_HASH="$CARGO_HASH" perl -0pe '
+  s/^(  version = )"[^"]+";/$1"$ENV{VERSION}";/m or die "missing version in $ARGV\n";
+  s/^(    hash = )"[^"]+";/$1"$ENV{SRC_HASH}";/m or die "missing hash in $ARGV\n";
+  s/^(    rev = )"[^"]+";/$1"$ENV{REF}";/m or die "missing rev in $ARGV\n";
+  s/^(  cargoHash = )"[^"]+";/$1"$ENV{CARGO_HASH}";/m or die "missing cargoHash in $ARGV\n";
+' "$DEFAULT_NIX")
+printf '%s\n' "$RECIPE" >"$DEFAULT_NIX"
+
+echo "==> Updated relay-tester to $VERSION at $REF"
+echo "Next step: nix build '.#relay-tester'"

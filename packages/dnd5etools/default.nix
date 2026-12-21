@@ -35,7 +35,6 @@ buildNpmPackage {
     hash = "sha256-wzFaYptiv2Vyup156kEHPYC7wwpeYmOxKkmjGlJymgA=";
   };
 
-  # To update: nix run nixpkgs#prefetch-npm-deps -- package-lock.json
   npmDepsHash = "sha256-ZOmuJZu+Q3h5czjENRi46YLYpHDoC5NbrRP12vhGgUU=";
 
   nativeBuildInputs = [ p7zip ];

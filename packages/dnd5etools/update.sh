@@ -30,43 +30,20 @@ fi
 
 echo "==> Updating from ${CURRENT_VERSION} to ${VERSION}"
 
-TMPDIR="$(mktemp -d)"
-trap 'rm -rf "${TMPDIR}"' EXIT
-
-# Step 1: Download source and compute hash
 echo "==> Downloading source..."
-gh release download "v${VERSION}" --repo 5etools-mirror-3/5etools-src \
-  --pattern "5etools-v${VERSION}.zip" --dir "${TMPDIR}"
-SRC_HASH=$(nix-prefetch-url --unpack "file://${TMPDIR}/5etools-v${VERSION}.zip" 2>/dev/null)
-SRC_SRI=$(nix hash convert --hash-algo sha256 --to sri "${SRC_HASH}")
-echo "    Source hash: ${SRC_SRI}"
-
-# Step 2: Extract package-lock.json
-echo "==> Extracting package-lock.json..."
-unzip -q "${TMPDIR}/5etools-v${VERSION}.zip" "package-lock.json" -d "${TMPDIR}" 2>/dev/null || \
-  unzip -q "${TMPDIR}/5etools-v${VERSION}.zip" "*/package-lock.json" -d "${TMPDIR}"
-
-LOCKFILE=$(find "${TMPDIR}" -name "package-lock.json" | head -1)
-if [[ -z "${LOCKFILE}" ]]; then
-  echo "ERROR: Could not find package-lock.json in source" >&2
-  exit 1
-fi
-
-# Step 3: Compute npm deps hash
+SOURCE=$(nix store prefetch-file --json --unpack \
+  "https://github.com/5etools-mirror-3/5etools-src/releases/download/v${VERSION}/5etools-v${VERSION}.zip")
+SRC_HASH=$(jq -er .hash <<<"$SOURCE")
+SRC=$(jq -er .storePath <<<"$SOURCE")
 echo "==> Computing npm dependencies hash..."
-NPM_DEPS_HASH=$(nix run nixpkgs#prefetch-npm-deps -- "${LOCKFILE}" 2>&1)
-echo "    npm deps hash: ${NPM_DEPS_HASH}"
+NPM_DEPS_HASH=$(prefetch-npm-deps "$SRC/package-lock.json")
 
-# Step 4: Update default.nix
-echo "==> Updating default.nix..."
-
-sed -i "0,/version = \"[0-9.]*\";/s//version = \"${VERSION}\";/" "${DEFAULT_NIX}"
-
-# Update source hash (the one after url = ...5etools-src...)
-sed -i "/5etools-src/,/hash = \"sha256-/ s|hash = \"sha256-[^\"]*\"|hash = \"${SRC_SRI}\"|" "${DEFAULT_NIX}"
-
-# Update npmDepsHash
-sed -i "s|npmDepsHash = \"sha256-[^\"]*\"|npmDepsHash = \"${NPM_DEPS_HASH}\"|" "${DEFAULT_NIX}"
+RECIPE=$(VERSION="$VERSION" SRC_HASH="$SRC_HASH" NPM_DEPS_HASH="$NPM_DEPS_HASH" perl -0pe '
+  s/^(  version = )"[^"]+";/$1"$ENV{VERSION}";/m or die "missing version in $ARGV\n";
+  s/^(    hash = )"[^"]+";/$1"$ENV{SRC_HASH}";/m or die "missing hash in $ARGV\n";
+  s/^(  npmDepsHash = )"[^"]+";/$1"$ENV{NPM_DEPS_HASH}";/m or die "missing npmDepsHash in $ARGV\n";
+' "$DEFAULT_NIX")
+printf '%s\n' "$RECIPE" >"$DEFAULT_NIX"
 
 echo "==> Done! Updated default.nix to version ${VERSION}"
 echo ""

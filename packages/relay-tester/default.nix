@@ -17,13 +17,7 @@ rustPlatform.buildRustPackage {
     hash = "sha256-e424+SgzE5ptT78ZzOKVR736e36vwGzsVehK1rpVPqk=";
   };
 
-  cargoLock = {
-    lockFile = ./Cargo.lock;
-    outputHashes = {
-      "nip44-0.1.0" = "sha256-u2ALoHQrPVNoX0wjJmQ+BYRzIKsi0G5xPbYjgsNZZ7A=";
-      "nostr-types-0.8.0-unstable" = "sha256-MV5/9J45nTuJma/iB/X/mbFDe47ox8tB41+QkqjaQIg=";
-    };
-  };
+  cargoHash = "sha256-ZrATn3npfVhZ+2bmpIEjhMZxltjFv5cJNsO8akSrjDs=";
 
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ openssl ];
