@@ -227,6 +227,13 @@ in
             "T3CODE_TRUSTED_NETWORKS=${trustedNetworks}"
           ];
           KillMode = "mixed";
+          # `t3 start` exits 130 on graceful shutdown; avoid marking stops as failures.
+          SuccessExitStatus = 130;
+          # Contain runaway child/thread storms inside the t3code cgroup so they
+          # cannot trigger host-wide OOM kills across desktop apps.
+          TasksMax = 1024;
+          MemoryHigh = "65%";
+          MemoryMax = "80%";
           # Also covers boot: a user unit cannot order after nebula, so the
           # listen on the overlay address fails until the interface is up.
           Restart = "always";
