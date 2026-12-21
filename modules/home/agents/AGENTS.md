@@ -53,15 +53,12 @@ repo when system behavior is unclear or software needs to be added.
   critically against scope, decline nits/scope creep in one line, prefer fixes that remove the problem over adding
   guards, redesign or ask when successive rounds hit the same flaw, and treat any finding that narrows an explicit
   decision by me or a stakeholder as a question for me rather than a must-fix.
-- Security reviews and cybersecurity refusals use **Mythos 5.2** (`claudeAgent`, `claude-mythos-5-2`, `high`) for
-  sensitive plans or complex security-critical code, and **Daybreak Blue** (`codex`, `gpt-daybreak-blue-latest`, `high`;
-  CLI `codex -m gpt-daybreak-blue-latest`) for routine adversarial checks. Never fall back silently if the required
-  route is unavailable (report the blocker). If a security-enabled model refuses on cybersecurity grounds, record the
-  refusal, do not reword or switch models to bypass it, continue independent work, and report an uncompleted required
-  review as skipped rather than passed. If a non-security model refuses on cybersecurity grounds (in this thread, a
-  delegate, or a review round), retry once automatically with the brief unchanged on the matching security model above,
-  recording the original refusal and completing model (or report if it also refuses/is unavailable and continue
-  independent work).
+- Use **Mythos 5.2** through Claude Code (`claudeAgent`, `claude-mythos-5-2`, `effort: high`) for all security reviews,
+  including routine adversarial checks, sensitive plans and security-critical code. If a non-security model refuses
+  on cybersecurity grounds in this thread, a delegate or a review round, record the refusal and retry the unchanged
+  brief once on Mythos. Record which model completed the review. If Mythos is unavailable or a security model
+  refuses, report the blocker, mark the review as skipped and continue independent work. Never reword the brief or
+  switch models to bypass a security refusal.
 - Long-running jobs must expose start, useful progress, completion, and diagnosable failures without noisy routine
   logging. Every wait has a timeout: use one blocking command or a completion/failure/threshold monitor; do not post
   status turns that report nothing new.

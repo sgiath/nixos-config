@@ -64,4 +64,7 @@ role:
 - Partially superseded by [Astra and Neon model cooperation](2026-12-17-astra-neon-cooperation.md), which restores
   centralized Astra/Neon/Fable cooperation defaults in `AGENTS.md` while keeping downstream workflow skills
   model-ID-free.
+- On 2026-12-21, [shared instructions](../../../../modules/home/agents/AGENTS.md) and the
+  [upstream review skill](../../../skills/review-upstream-workarounds/SKILL.md) superseded the split security
+  routing above. All security reviews and permitted refusal retries now use Mythos 5.2 through Claude Code.
 - Home Manager activation is required to update installed copies of `AGENTS.md` and skills.

@@ -16,7 +16,7 @@ Manual audit only. It never runs automatically at session start or on its own.
 
 ## Review every active record
 
-1. **Resolve what is selected.** Resolve root and nested input pins (for example Hyprland's or ComfyUI's nixpkgs) through `flake.inputs` with the registry's pin commands. Resolve each record's selected package, version, or fetched source through the full `nixosConfigurations.<host>`. Never read bare `flake.lock` nodes such as `nodes.nixpkgs`, and never evaluate Home Manager outputs on their own.
+1. **Resolve what is selected.** Resolve root and nested input pins (for example Hyprland's nixpkgs) through `flake.inputs` with the registry's pin commands. Resolve each record's selected package, version, or fetched source through the full `nixosConfigurations.<host>`. Never read bare `flake.lock` nodes such as `nodes.nixpkgs`, and never evaluate Home Manager outputs on their own.
 2. **Check every active record**, however recent its last check. A date is not a waiver.
 3. **Compare live upstream with the selected source.** A merged PR, closed issue, newer release, or fix on `main` alone is not proof. Confirm the fix is in the exact pinned revision or fetched source (`compare` the fix commit against the pin, or read the file at the pin).
 4. **Unknown is not removable.** If a check fails (offline, API error, missing credentials), keep the workaround, set status `unknown`, record the failed check, and continue with the remaining records.
@@ -25,7 +25,7 @@ Manual audit only. It never runs automatically at session start or on its own.
 
 ## Security records
 
-Delegate routine security-exception records to a Codex subagent using `gpt-daybreak-blue-latest` at `high` reasoning effort (T3 provider instance `codex`, CLI `codex -m gpt-daybreak-blue-latest`), and complex security-critical or credential-handling records to Claude Code using `claude-mythos-5-2` at `high` effort (T3 provider instance `claudeAgent`, CLI `claude --model claude-mythos-5-2`). Give it the record, its pins, and these rules. Never print or commit secrets, and never reset production state. If that route is unavailable or the review is refused on cybersecurity grounds, keep the record `unknown` and record the reason; do not switch models or reword the brief to get past a refusal.
+Delegate every security exception, security-critical change and credential-handling record to Mythos 5.2 through Claude Code (`claudeAgent`, `claude-mythos-5-2`, `effort: high`). Give it the record, its pins and these rules. Never print or commit secrets or reset production state. If Mythos is unavailable or refuses the review on cybersecurity grounds, keep the record `unknown` and record the reason. Never switch models or reword the brief to bypass a refusal.
 
 ## Report
 
