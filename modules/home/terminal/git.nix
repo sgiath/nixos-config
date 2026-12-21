@@ -14,6 +14,12 @@
       '';
     };
 
+    # Home Manager's `programs.gh.extensions` replaces the entire `gh/extensions`
+    # directory with a read-only linkFarm, which collides with existing imperative
+    # extensions (e.g. `gh-dash`) and blocks `gh extension install`. Link just this
+    # extension until all extensions are declarative or upstream switches to per-entry links.
+    xdg.dataFile."gh/extensions/gh-pr-artifact".source = "${pkgs.sgiath.gh-pr-artifact}/bin";
+
     programs = {
       gh = {
         enable = true;

@@ -10,6 +10,7 @@ pkgs: {
   dnd5etools = pkgs.callPackage ./dnd5etools { };
   fix-images = pkgs.callPackage ./fix-images { };
   fix-video = pkgs.callPackage ./fix-video { };
+  gh-pr-artifact = pkgs.callPackage ./gh-pr-artifact { };
   hokum = pkgs.callPackage ./hokum { };
   katrain = pkgs.callPackage ./katrain { };
   live-install = pkgs.callPackage ./live-install { };
