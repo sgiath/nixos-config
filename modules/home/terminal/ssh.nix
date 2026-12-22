@@ -50,11 +50,15 @@
         };
 
         # local network
-        "turris.local" = {
+        "turris-home turris-office turris.local" = {
           HostName = "192.168.1.1";
           User = "root";
           IdentityFile = "~/.ssh/personal_pgp.pub";
           IdentitiesOnly = "yes";
+        };
+        "turris-office" = {
+          ProxyJump = "vesta";
+          HostKeyAlias = "office-turris-ng-via-vesta";
         };
 
         # CrazyEgg
