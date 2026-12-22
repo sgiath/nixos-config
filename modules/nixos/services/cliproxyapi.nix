@@ -14,8 +14,6 @@ let
   # OAuth accounts serve only the models in CLIProxyAPI's catalog, and
   # upstream lacks Claude Mythos (router-for-me/models#102). Mythos is
   # available only to the personal Claude login (Cyber Verification Program).
-  # The Remote login excludes it through `excluded_models` in its auth file,
-  # set with PATCH /v8/management/credentials/fields.
   # Evaluation warns when the cliproxy-models input starts listing Mythos.
   upstreamCatalog = lib.importJSON "${inputs.cliproxy-models}/models.json";
   extraClaude = lib.filter (m: !lib.any (u: u.id == m.id) upstreamCatalog.claude) [

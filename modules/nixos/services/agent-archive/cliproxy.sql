@@ -11,14 +11,12 @@ SELECT
     JSONExtractString(record, 'execution_id') AS execution_id,
     JSONExtractString(record, 'session_id') AS session_id,
     JSONExtractString(record, 'auth_index') AS auth_index,
-    -- OAuth logins carry their file name or label. API-key accounts from
-    -- the Nix config (Remote LiteLLM, OpenCode Go) are not in the credential
-    -- listing; each has one key, so its provider names it.
+    -- CLIProxyAPI lists OAuth logins by file name or label. Static API keys
+    -- have no credential entry, so use the provider name for those.
     coalesce(nullIf(JSONExtractString(record, 'credential'), ''), JSONExtractString(record, 'provider')) AS credential,
     JSONExtractString(record, 'provider') AS provider,
     JSONExtractString(record, 'auth_type') AS auth_type,
     JSONExtractString(record, 'executor_type') AS executor_type,
-    -- What the client asked for (remote/..., opencode-go/...) and what ran.
     JSONExtractString(record, 'alias') AS requested_model,
     JSONExtractString(record, 'model') AS model,
     JSONExtractString(record, 'response_model') AS response_model,

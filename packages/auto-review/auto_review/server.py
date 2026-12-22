@@ -24,9 +24,9 @@ from .store import ACTIVE, Store
 log = logging.getLogger("auto-review")
 UI = Path(__file__).parent / "ui"
 SAMPLE = {
-    "reviewer": "filip.vavera1", "provider": "antigravity", "model": "gemini-4-neon",
-    "effort": "xhigh", "harness": "Antigravity harness", "repo": "remote-com/neo-payroll/neo",
-    "number": "7627", "head_sha": "8a036c0ca011fe041c6a8b4d6d111f69c78710f7", "head_short": "8a036c0c",
+    "reviewer": "sgiath", "provider": "antigravity", "model": "gemini-4-neon",
+    "effort": "xhigh", "harness": "Antigravity harness", "repo": "example/project",
+    "number": "42", "head_sha": "abcdef0123456789abcdef0123456789abcdef01", "head_short": "abcdef01",
     "finding_id": "SR-1", "title": "Retry re-sends the whole batch", "frequency": "3", "severity": "4",
     "score": "12", "threshold": "5", "disposition": "open",
 }
@@ -109,7 +109,8 @@ class App:
     def status(self) -> dict:
         settings = self.settings.get()
         now = self.engine.now()
-        counts = {s: len(self.store.in_status(s)) for s in ("queued", "running", "limited", "failed")}
+        counts = {s: sum(r["repo"] in settings["repos"] for r in self.store.in_status(s))
+                  for s in ("queued", "running", "limited", "failed")}
         running = len(self.store.in_status("launching", "running", "limited", "deciding", "posting"))
         quiet_active, quiet_until = self.engine.quiet(now)
         return {
@@ -159,21 +160,25 @@ class App:
             raise BadRequest("view must be active, history or failed")
         before = int(query["before"]) if query.get("before") else None
         limit = min(int(query.get("limit", 50)), 200)
-        rows = self.store.list(view, repo=query.get("repo"), limit=limit, before=before)
+        repos = self.settings.get()["repos"].keys()
+        if repo := query.get("repo"):
+            repos = repos & {repo}
+        rows = self.store.list(view, repos=repos, limit=limit, before=before)
         return [self.engine.summary(row) for row in rows]
 
-    def review(self, review_id: int) -> dict:
+    def _review(self, review_id: int) -> dict:
         row = self.store.get(review_id)
-        if row is None:
+        if row is None or row["repo"] not in self.settings.get()["repos"]:
             raise NotFound(f"no review {review_id}")
-        return self.engine.detail(row)
+        return row
+
+    def review(self, review_id: int) -> dict:
+        return self.engine.detail(self._review(review_id))
 
     # Actions
 
     def action(self, review_id: int, name: str, finding_id: str | None = None) -> None:
-        row = self.store.get(review_id)
-        if row is None:
-            raise NotFound(f"no review {review_id}")
+        row = self._review(review_id)
         if name == "cancel" and row["status"] not in ACTIVE:
             raise Conflict(f"review is {row['status']}")
         if name == "retry" and row["status"] not in ("failed", "cancelled", "done"):
@@ -191,7 +196,10 @@ class App:
     def threads(self) -> list[dict]:
         """Threads waiting for sgiath's decision, newest judgment first."""
         result = []
+        repos = self.settings.get()["repos"]
         for t in self.store.disputed():
+            if t["repo"] not in repos:
+                continue
             reviews = self.store.for_mr(t["repo"], t["number"])
             latest = reviews[-1] if reviews else {}
             result.append({
@@ -204,7 +212,7 @@ class App:
     def thread_action(self, name: str, body: dict) -> None:
         key = (str(body["repo"]), int(body["number"]), str(body["marker"]))
         item = self.store.thread(*key)
-        if item is None:
+        if item is None or key[0] not in self.settings.get()["repos"]:
             raise NotFound("no such thread")
         if item["status"] != "disputed":
             raise Conflict(f"thread is {item['status']}")
@@ -305,7 +313,8 @@ def _handler(app: App):
             if path == "/api/discovered":
                 return 200, app.engine.discovered()
             if path == "/api/events":
-                return 200, app.store.events(limit=min(int(query.get("limit", 100)), 500))
+                limit = min(int(query.get("limit", 100)), 500)
+                return 200, app.store.events(limit=limit, repos=app.settings.get()["repos"].keys())
             if path.startswith("/api/"):
                 raise NotFound(path)
             return 200, _static(path)

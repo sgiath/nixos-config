@@ -59,13 +59,13 @@ gpg --list-keys $FPR                         # expect: sub nistp384 [E], and cv2
 
 Then publish the changed public key everywhere it is pinned:
 
-1. `gpg --armor --export $FPR`, and replace the "personal" block in `modules/home/terminal/gpg.nix`.
+1. `gpg --armor --export $FPR`, and replace the public key block in `modules/home/terminal/gpg.nix`.
 2. Re-wrap the sops data keys to the new subkey, once per file under `secrets/`:
    `nix develop -c sops rotate -i secrets/<file>.yaml`. `sops updatekeys` does nothing here ("already up to
    date"), because the recipient fingerprint in `.sops.yaml` has not changed. Then
    `nix develop -c sops decrypt secrets/secrets.yaml >/dev/null` must still work.
 3. WKD: export the key into the `sgiath.dev` repository and deploy it.
-4. GitHub, GitLab and sourcehut only verify signatures, so they need no update for an encryption subkey.
+4. GitHub and sourcehut only verify signatures, so they need no update for an encryption subkey.
 5. Back up the secret key again (`gpg --export-secret-keys --armor $FPR`); `burn-iso` does this for the
    installer USB.
 
@@ -145,7 +145,7 @@ Not possible yet. Each item moves when the named tool accepts a version 6 ML-DSA
 
 | Use                          | Pinned in                                                                                                                                                      | Waiting for                                                                                 |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| git commit signing           | `modules/home/terminal/git.nix` (`signingKey`), GitHub/GitLab/sourcehut account keys                                                                           | `gpg` (or a `gpg.program` replacement) that signs with the key, and the forges verifying it |
+| git commit signing           | `modules/home/terminal/git.nix` (`signingKey`), GitHub and sourcehut account keys                                                                              | `gpg` (or a `gpg.program` replacement) that signs with the key, and the forges verifying it |
 | SSH login                    | `modules/home/terminal/gpg.nix` (`sshKeys` keygrip), `modules/home/terminal/ssh.nix` (`personal_pgp.pub`), `modules/nixos/common/account.nix` (authorized key) | Nothing in PGP: use a native `ssh-mldsa44-ed25519` key instead                              |
 | sops administrator recipient | `.sops.yaml` (`&sgiath`)                                                                                                                                       | Nothing in PGP: use a post-quantum age key instead                                          |
 | Mail signing and encryption  | `modules/home/programs/email.nix`, `modules/home/terminal/gpg.nix` (`default-key`, `trusted-key`, public key block)                                            | GnuPG importing version 6 keys                                                              |

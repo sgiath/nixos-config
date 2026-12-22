@@ -1,4 +1,4 @@
--- Codex rollouts (.codex and .codex-remote), one JSONL file per thread.
+-- Codex rollouts, one JSONL file per thread.
 --
 -- Per-response usage (`token_usage_record`) exists only since September 2026.
 -- Older rollouts carry cumulative `token_count` snapshots: each new total is

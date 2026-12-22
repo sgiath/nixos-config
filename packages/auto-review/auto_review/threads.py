@@ -461,13 +461,14 @@ class Threads:
         from .engine import ActionError
 
         item = self.engine.store.thread(*key)
-        if item is None:
+        settings = self.engine.settings()
+        if item is None or item["repo"] not in settings["repos"]:
             raise ActionError("no such thread")
         if item["status"] != "disputed":
             raise ActionError(f"thread is {item['status']}")
         if not write:
             return item, None, None
-        if self.engine.settings()["paused"]:
+        if settings["paused"]:
             raise ActionError("paused")
         if not item["thread_id"]:
             raise ActionError("the thread is not located on the forge yet")

@@ -6,10 +6,10 @@
 }:
 let
   # Pi and fx use CLIProxyAPI for inference with the CLIPROXY_API_KEY every
-  # host exports; Claude Code is set up in claude.nix (sharing multiple Claude
-  # subscriptions), while Codex, Grok, Antigravity, Muse and OpenCode 2 use
-  # their native logins directly (opencode.nix keeps OpenCode on OpenCode Go
-  # only). Pi uses Home Manager's mutableSettings; fx has no upstream module,
+  # host exports. Claude Code uses the same proxy through claude.nix.
+  # Codex, Grok, Antigravity, Muse and OpenCode 2 use their native logins
+  # directly (opencode.nix keeps OpenCode on OpenCode Go only).
+  # Pi uses Home Manager's mutableSettings. fx has no upstream module,
   # so activation merges the proxy part into its settings.json.
   url = config.sgiath.agents.cliproxyUrl;
   keyEnv = "CLIPROXY_API_KEY";

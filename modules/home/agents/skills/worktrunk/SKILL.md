@@ -5,7 +5,7 @@ description: "Use for wt worktree operations, hooks, aliases, configuration, com
 
 # Worktrunk
 
-Use `wt <command> --help` for installed command options. Reference docs are synced from [worktrunk.dev](https://worktrunk.dev); local permission rules below take precedence over upstream examples.
+Use `wt <command> --help` for installed command options. These references adapt [worktrunk.dev](https://worktrunk.dev) for GitHub. Local permission rules below take precedence over upstream examples.
 
 Inside T3, prefer native worktree handoff or an explicit workspace strategy on a requested new thread; `wt switch`
 does not update T3's thread binding. Use this skill for terminal workflows, configuration/troubleshooting, companion

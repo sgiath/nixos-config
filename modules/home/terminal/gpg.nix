@@ -13,18 +13,12 @@
         enableSshSupport = true;
         enableZshIntegration = true;
         pinentry.package = pkgs.pinentry-gnome3;
-        sshKeys = [
-          # personal
-          "191203A373DD9867A125EC6A9D3EC96416186FEE"
-          # Remote
-          "E89D59DFD32593A357E4DDB873DD6F945A928196"
-        ];
+        sshKeys = [ "191203A373DD9867A125EC6A9D3EC96416186FEE" ];
       };
     };
 
     programs.gpg = {
       publicKeys = [
-        # personal
         {
           text = ''
             -----BEGIN PGP PUBLIC KEY BLOCK-----
@@ -52,23 +46,6 @@
             +cfeNMs7yAUCXHajLAAKCRBw+cfeNMs7yPWzAPj8p5A0mQp5t43s5ppFppAmhHgA
             cyCOEuwZbJzRBgORAQDi88X5JFBa18SEZ1KcoxwHoHYBzmQEhf0kQ3KV43jwAg==
             =hRQY
-            -----END PGP PUBLIC KEY BLOCK-----
-          '';
-          trust = 5;
-        }
-
-        # Remote
-        {
-          text = ''
-            -----BEGIN PGP PUBLIC KEY BLOCK-----
-
-            mDMEakWKphYJKwYBBAHaRw8BAQdAvGHaq6MUQM5vRLr0L3tyYgNPiuZrS2a9Pczl
-            wcXayDW0JkZpbGlwIFZhdmVyYSA8ZmlsaXAudmF2ZXJhQHJlbW90ZS5jb20+iK8E
-            ExYKAFcWIQT2ED24vf2DLrnQBydySUwsZCjiogUCakWKphsUgAAAAAAEAA5tYW51
-            MiwyLjUrMS4xMiwwLDMCGyMFCwkIBwICIgIGFQoJCAsCBBYCAwECHgcCF4AACgkQ
-            cklMLGQo4qJEKAEAxfdlptVHyNN9donJ2Smo9CeGvHfKoFvF/dChx//JrH0BAOi/
-            Ew5DrpQSalSDpgjXVRcSqGX1XbpnPJ+yzMXfO+UM
-            =Cf0g
             -----END PGP PUBLIC KEY BLOCK-----
           '';
           trust = 5;

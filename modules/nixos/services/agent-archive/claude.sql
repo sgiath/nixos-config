@@ -1,4 +1,4 @@
--- Claude Code project journals (.claude and .claude-remote).
+-- Claude Code project journals.
 --
 -- One API response is written as one line per content block, all sharing
 -- requestId and message.id; usage counters grow across those lines, so a

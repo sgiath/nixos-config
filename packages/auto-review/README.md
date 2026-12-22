@@ -4,8 +4,6 @@ Reviews the merge requests and pull requests that ask for sgiath's review, in T3
 that reach a threshold as line comments in his name. One user service (`auto-review.service`) runs the poller and a
 local web UI on `127.0.0.1` (port `services.auto-review.port`, default 8787).
 
-It replaces the Spain G2N sprint poller in `~/.agents/local/spain-review/`, which stays there as an archive.
-
 ## Security
 
 With the local security adapter installed, the Security tab shows current revisions ready for independent
@@ -137,6 +135,10 @@ resetting it in the UI removes the override and the Nix value applies again. Rep
 can be disabled or adjusted in the UI but not deleted; a repo added in the UI exists only in the overrides file.
 Nix changes take effect when Home Manager restarts the service.
 
+Removing a repo from the effective settings hides its reviews, related events and disputed threads from the UI
+and API. The next poll cancels its queued and active reviews. The database keeps its history. Adding the same
+repo again restores access. Disable a repo to pause discovery while keeping its history visible.
+
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `paused` | `false` | No launches, no posts. |
@@ -181,7 +183,9 @@ Note template variables: `{reviewer}` (your username on that forge), `{provider}
 `{severity}`, `{score}`, `{threshold}`, `{disposition}`. Unknown `{names}` are left as typed and listed by the
 preview. A hidden marker is always appended after the body; the service uses it to find its own comments.
 
-## Files
+## Running the service
+
+Run the service with `auto-review serve --defaults FILE`.
 
 - `$XDG_STATE_HOME/auto-review/state.db`: reviews, findings, tracked threads, deferred approvals, and the newest
   5000 events (SQLite).
@@ -195,11 +199,6 @@ do: `t3 auth pairing create` mints a 5-minute one-time pairing code, and the OAu
 for a full-access MCP bearer (T3 fixes its lifetime at 30 days). The bearer exists only in the service's memory; it is
 rotated every 12 hours and revoked on rotation and at shutdown, and sessions a crashed run left behind (client name
 `auto-review …`) are revoked at the next start. No token is written to disk or to the log.
-
-## Commands
-
-- `auto-review serve --defaults FILE`: the service.
-- `auto-review import-legacy DIR`: import the Spain poller's reviewed heads as done reviews.
 
 ## HTTP API
 
@@ -218,7 +217,7 @@ Timestamps are ISO 8601 UTC strings (`2026-11-05T22:08:00Z`); durations are seco
   "paused": false,
   "dry_run": false,
   "poll": {"last_at": "…", "next_at": "…", "last_error": null, "running": false},
-  "identities": {"gitlab": "filip.vavera1", "github": "sgiath"},
+  "identities": {"github": "sgiath"},
   "limits": [{"provider": "codex", "until": "…", "reason": "weekly limit"}],
   "quiet": {"enabled": false, "active": false, "until": null},
   "budget": {"running": 1, "max_concurrent": 3, "launched_today": 4, "max_launches_per_day": null},
@@ -257,8 +256,8 @@ superseded (newest first). `failed`: failed (newest first). Each item:
 ```json
 {
   "id": 42, "attempt": 1,
-  "repo": "gitlab:remote-com/neo-payroll/neo", "forge": "gitlab", "number": 7627,
-  "title": "…", "url": "https://gitlab.com/…/merge_requests/7627", "author": "someone",
+  "repo": "github:example/project", "forge": "github", "number": 42,
+  "title": "…", "url": "https://github.com/example/project/pull/42", "author": "someone",
   "head_sha": "…40 hex…", "base_sha": "…", "target": "main",
   "status": "running", "outcome": null,
   "reviewer": {"provider": "claudeAgent", "model": "claude-opus-5-5", "effort": "high"},

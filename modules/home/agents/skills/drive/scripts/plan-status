@@ -4,7 +4,7 @@
 Usage: plan-status <plan-dir> [--no-deploy-check] [--full | --record]
 
 Reads <plan-dir>/plan.md and <plan-dir>/NN-*.md, looks up the slice branches
-on GitHub with `gh` or GitLab with `glab`, finds each slice's worker threads with
+on GitHub with `gh`, finds each slice's worker threads with
 `t3 thread list`, and prints one JSON document on stdout. `--full` prints the whole
 status and writes nothing except what `deploy_check` itself does.
 See ../references/plan-format.md.
@@ -44,7 +44,6 @@ import re
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import quote, urlencode
 
 SLICE_FILE = re.compile(r"^(\d{2,3})-([a-z0-9-]+)\.md$")
 
@@ -92,58 +91,33 @@ def frontmatter(path):
 
 def repo_slug(root):
     url = run(["git", "remote", "get-url", "origin"], cwd=root).stdout.strip()
-    match = re.search(r"(github\.com|gitlab\.com)[:/]([^/]+/.+?)(?:\.git)?$", url)
+    match = re.fullmatch(r"(?:[\w+.-]+://)?(?:[^/@]+@)?(github\.com)[:/]([\w.-]+/[\w.-]+?)(?:\.git)?/?", url)
     if not match:
-        fail(f"origin {url!r} is not a supported GitHub or GitLab remote")
+        fail("origin must be a GitHub remote for github.com/owner/name")
     return match.groups()
 
 
-def pull_requests(repo, branches, host):
+def pull_requests(repo, branches):
     prs = []
     for branch in sorted(branches):
-        if host == "gitlab.com":
-            query = urlencode({"scope": "all", "state": "all", "source_branch": branch, "per_page": 100})
-            result = run([
-                "glab", "api", f"projects/{quote(repo, safe='')}/merge_requests?{query}",
-                "--paginate", "--hostname", host,
-            ])
-            remaining = result.stdout.strip()
-            while remaining:
-                page, offset = json.JSONDecoder().raw_decode(remaining)
-                for pr in page:
-                    if pr["source_branch"] == branch:
-                        prs.append({
-                            "repo": repo,
-                            "number": pr["iid"],
-                            "url": pr["web_url"],
-                            "branch": branch,
-                            "state": "open" if pr["state"] in ("opened", "locked") else pr["state"],
-                            "draft": pr.get("draft", pr.get("work_in_progress", False)),
-                            "merged_at": pr.get("merged_at"),
-                            "merge_commit": pr.get("merge_commit_sha") or pr.get("squash_commit_sha"),
-                            "head": pr.get("sha"),
-                            "updated_at": pr.get("updated_at"),
-                        })
-                remaining = remaining[offset:].strip()
-        else:
-            result = run([
-                "gh", "pr", "list", "--repo", repo, "--state", "all", "--limit", "200", "--head", branch,
-                "--json", "number,url,state,headRefName,headRefOid,updatedAt,mergedAt,mergeCommit,isDraft",
-            ])
-            for pr in json.loads(result.stdout):
-                if pr["headRefName"] == branch:
-                    prs.append({
-                        "repo": repo,
-                        "number": pr["number"],
-                        "url": pr["url"],
-                        "branch": branch,
-                        "state": pr["state"].lower(),
-                        "draft": pr["isDraft"],
-                        "merged_at": pr["mergedAt"],
-                        "merge_commit": (pr.get("mergeCommit") or {}).get("oid"),
-                        "head": pr["headRefOid"],
-                        "updated_at": pr["updatedAt"],
-                    })
+        result = run([
+            "gh", "pr", "list", "--repo", repo, "--state", "all", "--limit", "200", "--head", branch,
+            "--json", "number,url,state,headRefName,headRefOid,updatedAt,mergedAt,mergeCommit,isDraft",
+        ])
+        for pr in json.loads(result.stdout):
+            if pr["headRefName"] == branch:
+                prs.append({
+                    "repo": repo,
+                    "number": pr["number"],
+                    "url": pr["url"],
+                    "branch": branch,
+                    "state": pr["state"].lower(),
+                    "draft": pr["isDraft"],
+                    "merged_at": pr["mergedAt"],
+                    "merge_commit": (pr.get("mergeCommit") or {}).get("oid"),
+                    "head": pr["headRefOid"],
+                    "updated_at": pr["updatedAt"],
+                })
     return prs
 
 
@@ -284,6 +258,8 @@ def main():
     topic = plan.get("topic") or fail("plan.md needs `topic`")
     prefix = plan.get("branch_prefix", f"{topic}/")
     repos = plan.get("repos") or [main_repo]
+    if not isinstance(repos, list) or not all(re.fullmatch(r"[\w.-]+/[\w.-]+", repo) for repo in repos):
+        fail("plan.md repos must list GitHub repositories as owner/name")
     if main_repo not in repos:
         repos = [main_repo, *repos]
     parallel = int(plan.get("parallel", 5))
@@ -317,7 +293,6 @@ def main():
             "deploy_gate": bool(meta.get("deploy_gate", True)),
             "migration": bool(meta.get("migration", False)),
             "branch": meta.get("branch", f"{prefix}{slice_id}-{match.group(2)}"),
-            "linear_issue": meta.get("linear_issue"),
             "repos": slice_repos,
             "missing_repos": [],
             "prs": [],
@@ -335,7 +310,7 @@ def main():
     if len(branches) != sum(bool(item["branch"]) for item in slices.values()):
         fail("slice branches must be distinct")
     for repo in repos:
-        for pr in pull_requests(repo, branches, host):
+        for pr in pull_requests(repo, branches):
             for item in slices.values():
                 if pr["branch"] == item["branch"]:
                     item["prs"].append(pr)

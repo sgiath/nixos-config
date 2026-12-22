@@ -2,11 +2,14 @@
 opened in sgiath's name, MRs whose approval is deferred, provider limits and events."""
 
 import json
-import sqlite3
+import re
 import secrets
+import sqlite3
 import threading
 import weakref
+from collections.abc import Collection
 from pathlib import Path
+from urllib.parse import unquote
 
 from .models import Change, Selection
 from .note import marker, review_key
@@ -78,6 +81,17 @@ FINDING_COLUMNS = (
 )
 
 
+def _service_repo(message: str) -> str | None:
+    """Discovery and follow-up failures in the event log have no review id."""
+    if match := re.match(r"discovery in (\S+) failed:", message):
+        return match[1]
+    if match := re.match(r"ForgeError: GET projects/([^/]+)/", message):
+        return "gitlab:" + unquote(match[1])
+    if match := re.match(r"ForgeError: GET repos/([^/]+/[^/]+)/", message):
+        return "github:" + match[1]
+    return None
+
+
 class Store:
     """Thread-safe: every method takes the store's lock. Rows come back as plain dicts with the columns below.
 
@@ -101,6 +115,7 @@ class Store:
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         weakref.finalize(self, self._db.close)
         self._db.row_factory = sqlite3.Row
+        self._db.create_function("service_repo", 1, _service_repo, deterministic=True)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=NORMAL")
         self._migrate()
@@ -213,14 +228,12 @@ class Store:
             ).fetchall()
         return [_review(r) for r in rows]
 
-    def list(self, view: str, *, repo: str | None = None, limit: int = 50, before: int | None = None) -> list[dict]:
+    def list(self, view: str, *, repos: Collection[str], limit: int = 50, before: int | None = None) -> list[dict]:
         """`active` oldest first; `history` (done, cancelled, superseded) and `failed` newest first."""
         statuses = VIEWS[view]
         sql = f"SELECT * FROM reviews WHERE status IN ({', '.join('?' for _ in statuses)})"
-        params: list = list(statuses)
-        if repo:
-            sql += " AND repo = ?"
-            params.append(repo)
+        sql += f" AND repo IN ({', '.join('?' for _ in repos)})"
+        params = [*statuses, *repos]
         if before is not None:
             sql += " AND id > ?" if view == "active" else " AND id < ?"
             params.append(before)
@@ -309,11 +322,17 @@ class Store:
             )
             self._db.execute("DELETE FROM events WHERE id <= (SELECT max(id) FROM events) - ?", (EVENTS_KEPT,))
 
-    def events(self, *, limit: int = 100, review_id: int | None = None) -> list[dict]:
+    def events(self, *, limit: int = 100, review_id: int | None = None,
+               repos: Collection[str] | None = None) -> list[dict]:
         sql, params = "SELECT at, level, review_id, message FROM events", []
         if review_id is not None:
             sql += " WHERE review_id = ?"
             params.append(review_id)
+        elif repos is not None:
+            params = ["", *repos]
+            marks = ", ".join("?" for _ in params)
+            sql += (" WHERE coalesce((SELECT repo FROM reviews WHERE id = events.review_id),"
+                    f" service_repo(message), '') IN ({marks})")
         with self._lock:
             rows = self._db.execute(sql + " ORDER BY id DESC LIMIT ?", (*params, limit)).fetchall()
         return [dict(r) for r in rows]
@@ -440,16 +459,6 @@ class Store:
             except BaseException:
                 self._db.execute("ROLLBACK")
                 raise
-
-    def import_legacy(self, row: dict) -> bool:
-        """Insert a finished review from the old poller; False when its key exists."""
-        columns = list(row)
-        with self._lock:
-            cursor = self._db.execute(
-                f"INSERT OR IGNORE INTO reviews ({', '.join(columns)}) VALUES ({', '.join('?' for _ in columns)})",
-                [json.dumps(row[c]) if c in JSON_COLUMNS else row[c] for c in columns],
-            )
-            return bool(cursor.rowcount)
 
 
 def _review(row: sqlite3.Row) -> dict:

@@ -71,7 +71,7 @@ let
         reviewRequested = mkOption {
           type = types.bool;
           default = true;
-          description = "Review MRs that request your review.";
+          description = "Review changes that request your review.";
         };
         includeAuthors = names;
         excludeAuthors = names;
@@ -137,7 +137,7 @@ let
 in
 {
   options.services.auto-review = {
-    enable = lib.mkEnableOption "review of the MRs and PRs that request your review, with a local web UI";
+    enable = lib.mkEnableOption "automated code review with a local web UI";
 
     port = mkOption {
       type = types.port;
@@ -234,7 +234,7 @@ in
 
     systemd.user.services.auto-review = {
       Unit = {
-        Description = "Review MRs and PRs that request my review (UI on 127.0.0.1:${toString cfg.port})";
+        Description = "Review changes that request my review (UI on 127.0.0.1:${toString cfg.port})";
         After = [
           "network-online.target"
           "t3code.service"

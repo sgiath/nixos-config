@@ -63,9 +63,7 @@ in
         };
         # Without cleanupPeriodDays Claude deletes transcripts after 30 days.
         cleanupPeriodDays = 36500;
-        # Inference through CLIProxyAPI so the two Claude subscriptions rotate
-        # and Mythos routes to the personal login. The helper wins over the
-        # saved claude.ai login, which stays in place for rollback.
+        # Claude Code gives apiKeyHelper precedence over the saved claude.ai login.
         apiKeyHelper = "${lib.getExe apiKeyWrapper} ${pkgs.coreutils}/bin/printenv CLIPROXY_API_KEY";
         # Enhanced telemetry gives the request and tool spans otel.sql reads.
         # Metrics and prompt/tool content stay off: nothing reads them and

@@ -8,7 +8,7 @@ The table renders progressively: branch names, paths, and commit hashes appear i
 
 ## Full mode
 
-`--full` adds columns that require network access or LLM calls: [CI status](#ci-status) (GitHub/GitLab pipeline pass/fail), line diffs since the merge-base, and [LLM-generated summaries](#llm-summaries) of each branch's changes.
+`--full` adds columns that require network access or LLM calls: [CI status](#ci-status) (GitHub checks), line diffs since the merge-base, and [LLM-generated summaries](#llm-summaries) of each branch's changes.
 
 ## Examples
 
@@ -81,7 +81,7 @@ Note: `main↕` and `main…±` refer to the default branch - the header label s
 
 ### CI status
 
-The CI column shows GitHub/GitLab pipeline status:
+The CI column shows the status of GitHub checks.
 
 | Indicator  | Meaning                           |
 | ---------- | --------------------------------- |
@@ -91,9 +91,9 @@ The CI column shows GitHub/GitLab pipeline status:
 | `●` yellow | Merge conflicts with base         |
 | `●` gray   | No checks configured              |
 | `⚠` yellow | Fetch error (rate limit, network) |
-| (blank)    | No upstream or no PR/MR           |
+| (blank)    | No upstream or no PR              |
 
-CI indicators are clickable links to the PR or pipeline page. Any CI dot appears dimmed when unpushed local changes make the status stale. PRs/MRs are checked first, then branch workflows/pipelines for branches with an upstream. Local-only branches show blank; remote-only branches - visible with `--remotes` - get CI status detection. Results are cached for 30-60 seconds; use `wt config state` to view or clear.
+CI indicators are clickable links to the PR or workflow page. Any CI dot appears dimmed when unpushed local changes make the status stale. PRs are checked first, then branch workflows for branches with an upstream. Local-only branches show blank; remote-only branches - visible with `--remotes` - get CI status detection. Results are cached for 30-60 seconds; use `wt config state` to view or clear.
 
 ### LLM summaries [experimental]
 
@@ -247,9 +247,9 @@ $ wt list --format=json --full | jq '.[] | select(.ci.stale) | .branch'
 | Field    | Type    | Description                                       |
 | -------- | ------- | ------------------------------------------------- |
 | `status` | string  | CI status (see below)                             |
-| `source` | string  | `"pr"` (PR/MR) or `"branch"` (branch workflow)    |
+| `source` | string  | `"pr"` (PR) or `"branch"` (branch workflow)       |
 | `stale`  | boolean | Local HEAD differs from remote (unpushed changes) |
-| `url`    | string  | URL to the PR/MR page                             |
+| `url`    | string  | URL to the PR page                                |
 
 ### main_state values
 

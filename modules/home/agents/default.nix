@@ -27,10 +27,8 @@
       readOnly = true;
       description = ''
         CLIProxyAPI on Vesta (modules/nixos/services/cliproxyapi.nix), used with
-        CLIPROXY_API_KEY by Claude Code (to share multiple Claude subscriptions
-        and route Mythos) and by non-native proxy clients (Pi, fx). Codex, Grok,
-        Antigravity and OpenCode (OpenCode Go only) use their native logins
-        directly.
+        CLIPROXY_API_KEY by Claude Code, Pi and fx. Codex, Grok, Antigravity
+        and OpenCode (OpenCode Go only) use their native logins directly.
       '';
     };
   };
