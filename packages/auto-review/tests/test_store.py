@@ -1,3 +1,5 @@
+import subprocess
+import sys
 import tempfile
 import unittest
 from dataclasses import replace
@@ -25,6 +27,34 @@ class StoreTest(unittest.TestCase):
         self.assertEqual((row["status"], row["attempt"], row["repo"]), ("queued", 1, REPO))
         self.assertEqual((row["provider"], row["model"], row["effort"]),
                          (SELECTION.provider, SELECTION.model, SELECTION.effort))
+
+    def test_worker_can_finish_reading_the_store_during_interpreter_shutdown(self):
+        review_id = self.claim()
+        program = """
+import atexit, sys, threading
+from pathlib import Path
+
+exiting = threading.Event()
+
+@atexit.register
+def finish():
+    exiting.set()
+    worker.join(timeout=3)
+
+sys.path.insert(0, sys.argv[1])
+from auto_review.store import Store
+
+def poll(store):
+    if exiting.wait(5):
+        print(store.get(int(sys.argv[3]))["status"], flush=True)
+
+worker = threading.Thread(target=poll, args=(Store(Path(sys.argv[2])),), daemon=True)
+worker.start()
+"""
+        child = subprocess.run([sys.executable, "-I", "-B", "-c", program, str(Path(__file__).parents[1]),
+                                str(self.path), str(review_id)], capture_output=True, text=True, timeout=10)
+        self.assertEqual(child.returncode, 0, child.stderr)
+        self.assertEqual(child.stdout.strip(), "queued", child.stderr)
 
     def test_instance_id_survives_reopen_and_differs_between_databases(self):
         self.assertTrue(callable(getattr(self.store, "instance_id", None)), "Store must expose instance_id()")

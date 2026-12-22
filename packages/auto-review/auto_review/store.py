@@ -99,7 +99,8 @@ class Store:
     def __init__(self, path: Path):
         self._lock = threading.RLock()
         self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        weakref.finalize(self, self._db.close)
+        # Python runs exit handlers while daemon threads can still be using the store.
+        weakref.finalize(self, self._db.close).atexit = False
         self._db.row_factory = sqlite3.Row
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA synchronous=NORMAL")
