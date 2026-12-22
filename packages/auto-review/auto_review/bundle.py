@@ -20,7 +20,6 @@ AGENT_PROMPT = re.compile(r"<!-- ai-agent-prompt:start -->.*?<!-- ai-agent-promp
 
 
 def ref(forge: str, path: str, number: int) -> str:
-    """`remote-com/neo-payroll/neo!7627`, `CrazyEggInc/ce#4558`."""
     return f"{path}{FORGES[forge]['sep']}{number}"
 
 

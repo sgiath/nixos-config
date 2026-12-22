@@ -42,7 +42,6 @@ export function reviewerLabel(reviewer) {
   return `${providerLabel(reviewer.provider)} · ${reviewer.model} · ${reviewer.effort}`;
 }
 
-// "gitlab:remote-com/neo-payroll/neo" → { forge: "gitlab", path: "remote-com/neo-payroll/neo" }
 export function splitRepo(repoId) {
   const i = repoId.indexOf(":");
   return i < 0 ? { forge: "", path: repoId } : { forge: repoId.slice(0, i), path: repoId.slice(i + 1) };

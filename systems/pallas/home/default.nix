@@ -5,12 +5,9 @@
     channel = "nightly";
   };
 
-  sgiath.work = {
-    crazyegg = {
-      enable = true;
-      warp.enable = true;
-    };
-    remote.enable = true;
+  sgiath.work.crazyegg = {
+    enable = true;
+    warp.enable = true;
   };
 
   sgiath.desktop.wallpaper = ../../../modules/home/desktop/wallpapers/massier.jpg;
@@ -50,7 +47,7 @@
           "code"
           "p web"
           "c web"
-          "r web"
+          null
           null
           null
           null

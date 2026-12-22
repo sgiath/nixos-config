@@ -46,8 +46,8 @@ nginx (TLS 1.3 only) and ACME certificates (P-384). These remain on 256-bit curv
 2. **Pallas**: when it is online, save `/etc/ssh/ssh_host_mldsa44_ed25519_key.pub` as
    `secrets/pallas-ssh-host.pub` and add it to `pqHosts` in `modules/nixos/common/security.nix`.
 3. **SSH user key**: an `ssh-mldsa44-ed25519` key for sgiath's own hosts, served by an agent that can hold it
-   (OpenSSH's `ssh-agent`; gpg-agent's SSH support cannot). Keep the Ed25519 key for GitHub, GitLab and
-   sourcehut until they accept the new type.
+   (OpenSSH's `ssh-agent`; gpg-agent's SSH support cannot). Keep the Ed25519 key for GitHub and sourcehut
+   until they accept the new type.
 4. **Service keys**: regenerate `restic-prune@ceres` and `nebula-manager@ceres` as `ssh-mldsa44-ed25519`.
 5. **Nebula**: move when upstream ships a post-quantum handshake. If that does not come, either give the
    overlay-only services their own authentication or replace the overlay (WireGuard with a Rosenpass-fed

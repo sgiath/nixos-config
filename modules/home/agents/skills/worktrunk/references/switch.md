@@ -43,7 +43,6 @@ $ wt switch --create temp --no-hooks       # Skip hooks
 | `@`      | Current branch/worktree          |
 | `-`      | Previous worktree (like `cd -`)  |
 | `pr:{N}` | GitHub PR #N's branch            |
-| `mr:{N}` | GitLab MR !N's branch            |
 
 ```bash
 $ wt switch -                           # Back to previous
@@ -51,10 +50,9 @@ $ wt switch ^                           # Default branch worktree
 $ wt switch --create fix --base=@       # Branch from current HEAD
 $ wt switch --create fix --base=pr:123  # Branch from PR #123's head
 $ wt switch pr:123                      # PR #123's branch
-$ wt switch mr:101                      # MR !101's branch
 ```
 
-Shortcuts also apply to `--base`. For a fork PR/MR, the head commit is fetched and used as the base SHA without creating a tracking branch.
+Shortcuts also apply to `--base`. For a fork PR, the head commit is fetched and used as the base SHA without creating a tracking branch.
 
 ## Interactive picker
 
@@ -92,18 +90,17 @@ pager = "delta --paging=never --width=$COLUMNS"
 
 Available on Unix only (macOS, Linux). On Windows, use `wt list` or `wt switch <branch>` directly.
 
-## Pull requests and merge requests
+## Pull requests
 
-The `pr:<number>` and `mr:<number>` shortcuts resolve a GitHub PR or GitLab MR to its branch. For same-repo PRs/MRs, worktrunk switches to the branch directly. For fork PRs/MRs, it fetches the ref (`refs/pull/N/head` or `refs/merge-requests/N/head`) and configures `pushRemote` to the fork URL.
+The `pr:<number>` shortcut resolves a GitHub PR to its branch. For same-repo PRs, Worktrunk switches to the branch directly. For fork PRs, it fetches `refs/pull/N/head` and sets `pushRemote` to the fork URL.
 
 ```bash
 $ wt switch pr:101                 # GitHub PR #101
-$ wt switch mr:101                 # GitLab MR !101
 ```
 
-Requires `gh` (GitHub) or `glab` (GitLab) CLI to be installed and authenticated. The `--create` flag cannot be used with `pr:`/`mr:` syntax since the branch already exists.
+Install and authenticate the GitHub CLI (`gh`). Omit `--create` with `pr:` because the branch already exists.
 
-**Forks:** The local branch uses the PR/MR's branch name directly (e.g., `feature-fix`), so `git push` works normally. If a local branch with that name already exists tracking something else, rename it first.
+**Forks:** The local branch uses the PR's branch name directly (e.g., `feature-fix`), so `git push` works normally. If a local branch with that name already exists tracking something else, rename it first.
 
 **Gitea (experimental):** `pr:` is also compatible with Gitea via the `tea` CLI. Set `[forge] platform = "gitea"` in `.config/wt.toml` to opt in; worktrunk also auto-detects Gitea when the remote host contains `gitea` or when `tea login add` has been run for the host.
 
@@ -129,7 +126,7 @@ Arguments:
           Branch name or shortcut
 
           Opens interactive picker if omitted. Shortcuts: '^' (default branch), '-' (previous), '@'
-          (current), 'pr:{N}' (GitHub PR), 'mr:{N}' (GitLab MR)
+          (current), 'pr:{N}' (GitHub PR)
 
   [EXECUTE_ARGS]...
           Additional arguments for --execute command (after --)
@@ -145,7 +142,7 @@ Options:
           Base branch
 
           Defaults to default branch. Supports the same shortcuts as the branch argument: ^, @, -,
-          pr:{N}, mr:{N}.
+          pr:{N}.
 
   -x, --execute <EXECUTE>
           Command to run after switch

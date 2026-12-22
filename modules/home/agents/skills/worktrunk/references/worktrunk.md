@@ -74,7 +74,7 @@ git branch -d feat</td>
 - **[Interactive picker](https://worktrunk.dev/switch/#interactive-picker)** - browse worktrees with live diff and log previews
 - **[Copy build caches](https://worktrunk.dev/step/#wt-step-copy-ignored)** - skip cold starts by sharing `target/`, `node_modules/`, etc between worktrees
 - **[`wt list --full`](https://worktrunk.dev/list/#full-mode)** - [CI status](https://worktrunk.dev/list/#ci-status) and [AI-generated summaries](https://worktrunk.dev/list/#llm-summaries) per branch
-- **[PR checkout](https://worktrunk.dev/switch/#pull-requests-and-merge-requests)** - `wt switch pr:123` to jump straight to a PR's branch
+- **[PR checkout](switch.md#pull-requests)** - `wt switch pr:123` to jump straight to a PR's branch
 - **[Dev server per worktree](https://worktrunk.dev/tips-patterns/#dev-server-per-worktree)** - `hash_port` template filter gives each worktree a unique port
 - **[Aliases](https://worktrunk.dev/extending/#aliases) & [per-branch variables](https://worktrunk.dev/config/#wt-config-state-vars)** - custom `wt <name>` commands and branch-scoped state for hook templates
 - ...and **[lots more](#next-steps)**
@@ -149,11 +149,11 @@ The `@` marks the current worktree. `+` means staged changes, `↑1` means 1 com
 
 When done, either:
 
-**PR workflow** - commit, push, open a PR, merge via GitHub/GitLab, then clean up:
+**PR workflow** - commit, push, open a PR, merge via GitHub, then clean up:
 
 ```bash
 wt step commit                    # commit staged changes
-gh pr create                      # or glab mr create
+gh pr create
 wt remove                         # after PR is merged
 ```
 

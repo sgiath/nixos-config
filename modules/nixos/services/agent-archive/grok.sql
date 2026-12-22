@@ -8,7 +8,7 @@
 CREATE VIEW agents.grok_lines AS
 SELECT
     host,
-    if(source LIKE '.config/remote-agents/grok/%', '.config/remote-agents/grok', '.grok') AS account,
+    splitByString('/sessions/', source)[1] AS account,
     extract(source, '/([0-9a-f-]{36})/[^/]+$') AS session_id,
     extract(source, '/([a-z_]+)\\.jsonl$') AS file,
     toUInt64(key) AS line,

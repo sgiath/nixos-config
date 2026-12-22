@@ -314,11 +314,8 @@ IGNORED = [
     (".openclaw/**", "OpenClaw, retired; leftover state"),
     (".openclaw-old/**", "OpenClaw, retired; leftover state"),
     (".aws/cli/cache/session.db", "AWS CLI credential cache, not an agent"),
-    (
-        ".claude/plugins/marketplaces/remote-claude-plugins/plugins/needs-me/tests/fixtures/transcripts/*.jsonl",
-        "plugin test fixtures",
-    ),
-    (".grok/marketplace-cache/*/plugins/needs-me/tests/fixtures/transcripts/*.jsonl", "cached plugin test fixtures"),
+    (".claude/plugins/marketplaces/*/plugins/*/tests/fixtures/transcripts/*.jsonl", "plugin test fixtures"),
+    (".grok/marketplace-cache/*/plugins/*/tests/fixtures/transcripts/*.jsonl", "cached plugin test fixtures"),
     (".local/share/opencode-history-backup-20261023/opencode.db", "backup of the OpenCode store, already archived"),
     (
         ".t3/scratch/2026-10-15-can-you-start-collecting-some-f015a8b1/research/sessions/manifest.jsonl",

@@ -46,9 +46,6 @@ class Launcher:
 
     def relaunch(self, row: dict, settings: dict) -> None:
         """A launch interrupted before its thread id was saved: the same client request id replays it."""
-        engine = self.engine
-        if row["repo"] not in settings["repos"]:
-            return engine.fail(row, "repo is no longer watched")
         self.launch(row, settings, repo_view(settings, row["repo"]))
 
     def launch(self, row: dict, settings: dict, repo: dict) -> bool:

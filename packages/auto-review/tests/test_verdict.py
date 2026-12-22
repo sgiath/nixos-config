@@ -26,7 +26,7 @@ class VerdictLoadTest(unittest.TestCase):
         self.assertEqual(result.findings[0].file, "src/new.py")
 
     def test_rejects_wrong_schema_review_attempt_head_or_base(self):
-        for field, value in (("schema", "spain-review/v1"), ("review_id", 2), ("attempt", 2),
+        for field, value in (("schema", "other-review/v1"), ("review_id", 2), ("attempt", 2),
                              ("head_sha", "c" * 40), ("base_sha", "d" * 40)):
             with self.subTest(field=field), self.assertRaises(VerdictError):
                 self.load_data({**raw_verdict(), field: value})

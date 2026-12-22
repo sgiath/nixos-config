@@ -75,7 +75,6 @@
               left = 160;
             };
           }
-          # DP-1: code (1-2) and universal (6-8); DP-3: browsers (3-5) and email (9); DP-2: comm (10)
           {
             workspace = "1";
             monitor = "DP-1";
@@ -100,7 +99,6 @@
             workspace = "4";
             monitor = "DP-3";
             persistent = true;
-            default_name = "r web";
           }
           {
             workspace = "5";

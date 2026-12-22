@@ -147,6 +147,16 @@ class RepositoryRoutingTest(unittest.TestCase):
         with self.subTest(contract="T3 project"):
             self.assertEqual(self.t3_projects, [expected_project])
 
+    def test_unsupported_origin_cannot_route_lookups_to_github(self):
+        directory = self.plan(self.code)
+        REAL_RUN(["git", "remote", "set-url", "origin", "git@othergithub.com:CrazyEggInc/ce.git"],
+                 cwd=self.code, check=True, timeout=10)
+        code, stdout, stderr = self.invoke(directory)
+        self.assertEqual(code, 2)
+        self.assertIn("GitHub", stderr)
+        self.assertEqual(self.forge_repos, [])
+        self.assertEqual(stdout, "")
+
     def test_home_plan_declares_primary_code_repository(self):
         self.assert_code_routing(self.plan(self.home, declared=True))
 

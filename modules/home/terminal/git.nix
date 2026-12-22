@@ -82,13 +82,6 @@
                 email = "filip@crazyegg.com";
               };
             };
-            remoteUser = {
-              user = {
-                name = "Filip Vavera";
-                email = "filip.vavera@remote.com";
-                signingKey = "0x72494C2C6428E2A2";
-              };
-            };
           in
           [
             {
@@ -114,30 +107,6 @@
             {
               condition = "hasconfig:remote.*.url:https://github.com/CrazyEggInc/**";
               contents = crazyeggUser;
-            }
-            {
-              condition = "gitdir:~/develop/remote/";
-              contents = remoteUser;
-            }
-            {
-              condition = "gitdir:~/.t3/worktrees/remote/";
-              contents = remoteUser;
-            }
-            {
-              condition = "hasconfig:remote.*.url:git@gitlab.com:remote-com/**";
-              contents = remoteUser;
-            }
-            {
-              condition = "hasconfig:remote.*.url:gitlab.com:remote-com/**";
-              contents = remoteUser;
-            }
-            {
-              condition = "hasconfig:remote.*.url:ssh://git@gitlab.com/remote-com/**";
-              contents = remoteUser;
-            }
-            {
-              condition = "hasconfig:remote.*.url:https://gitlab.com/remote-com/**";
-              contents = remoteUser;
             }
           ];
 

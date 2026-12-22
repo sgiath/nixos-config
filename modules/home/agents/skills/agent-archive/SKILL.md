@@ -5,7 +5,7 @@ description: "Load whenever there is a need to work with AI usage on this system
 
 # Agent Session Archive (ClickHouse)
 
-Every host (`ceres`, `vesta`, `pallas`) ships its agent sessions hourly into ClickHouse on Vesta (`services.agent-archive`). Query it first whenever looking at AI usage, past commands, tool calls, tokens, or session history — including retired accounts (`.claude-remote`, `.codex-remote`, `.omp/profiles/*`) and offline hosts like `pallas`.
+Every host (`ceres`, `vesta`, `pallas`) ships its agent sessions hourly into ClickHouse on Vesta (`services.agent-archive`). Query it first whenever looking at AI usage, past commands, tool calls, tokens, or session history — including retired profiles and offline hosts like `pallas`.
 
 ## Endpoint and Access
 

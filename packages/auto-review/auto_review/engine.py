@@ -25,7 +25,7 @@ from .launch import Launcher
 from .publish import Publisher
 from .rules import eligibility
 from .settings import CONTRACT, repo_view
-from .store import ACTIVE, BUSY, Store
+from .store import ACTIVE, Store
 from .t3 import T3Error
 from .threads import Threads
 
@@ -78,7 +78,7 @@ class Engine:
     def tick(self) -> None:
         """One poll, in this order:
 
-        1. Advance every review in `launching`, `running`, `limited`, `deciding`, `posting`.
+        1. Cancel work for removed repos and advance busy reviews.
         2. Settle finished reviews still waiting for it (auto_settle on, `done`/`superseded`, `settled` false).
         3. Discover: per enabled repo, list candidates, read each change, apply rules.eligibility; claim
            `review` ones (Store.claim dedups by key) and supersede active reviews of other keys of the same MR
@@ -97,10 +97,10 @@ class Engine:
         settings = self.settings()
         self.last_poll_error = None
         self._reconcile_approvals()
-        for row in self.store.in_status(*BUSY):
+        for row in self.store.in_status(*ACTIVE):
             self._guard(row["id"], lambda r=row: self._advance(r, settings))
         if settings["auto_settle"]:
-            self._settle_pending()
+            self._settle_pending(settings)
         self._discover(settings)
         self.threads.scan(settings)
         self.launcher.launch_due(settings)
@@ -120,10 +120,13 @@ class Engine:
         row = self._row(review_id)
         if row["status"] not in ("queued", "launching", "running", "limited"):
             raise ActionError(f"review is {row['status']}")
-        if row["thread_id"]:
-            self.t3.stop(row["thread_id"], "Cancelled from the auto-review UI")
-        self._finish(row, "cancelled", error="cancelled from the UI")
-        self.record("info", "cancelled", review_id=review_id)
+        self._cancel(row, "cancelled from the UI")
+
+    def _cancel(self, row: dict, reason: str) -> None:
+        if row["thread_id"] and row["status"] in ("launching", "running", "limited"):
+            self.t3.stop(row["thread_id"], reason)
+        self._finish(row, "cancelled", error=reason)
+        self.record("info", reason, review_id=row["id"])
 
     def retry(self, review_id: int) -> None:
         """A failed, cancelled or done review gets a new attempt: attempt + 1, `queued`, thread and error cleared.
@@ -131,16 +134,16 @@ class Engine:
         row = self._row(review_id)
         if row["status"] not in ("failed", "cancelled", "done"):
             raise ActionError(f"review is {row['status']}")
-        selection = row["provider"], row["model"], row["effort"]
-        if row["repo"] in self.settings()["repos"]:
-            reviewer = repo_view(self.settings(), row["repo"])["reviewer"]
-            selection = reviewer["provider"], reviewer["model"], reviewer["effort"]
+        settings = self.settings()
+        if row["repo"] not in settings["repos"]:
+            raise ActionError("repo is no longer watched")
+        reviewer = repo_view(settings, row["repo"])["reviewer"]
         self.store.update(
             review_id, attempt=row["attempt"] + 1, status="queued", outcome=None, thread_id=None, thread_url=None,
             run_id=None, error=None, started_at=None, running_since=None, active_seconds=0, finished_at=None,
             limited_until=None, summary=None, not_reviewed=[], injection_attempts=[], dry_run=False,
             approved=False, settled=False, queued_at=_iso(self.now()),
-            provider=selection[0], model=selection[1], effort=selection[2],
+            provider=reviewer["provider"], model=reviewer["model"], effort=reviewer["effort"],
         )
         self.launcher.failures.pop(review_id, None)
         self.record("info", f"retry queued as attempt {row['attempt'] + 1}", review_id=review_id)
@@ -266,6 +269,10 @@ class Engine:
     # Advancing a review
 
     def _advance(self, row: dict, settings: dict) -> None:
+        if row["repo"] not in settings["repos"]:
+            return self._cancel(row, "repo is no longer watched")
+        if row["status"] == "queued":
+            return
         if row["thread_id"] and row["thread_id"] not in self._linked:
             self._link(row, row["thread_id"])
         status = row["status"]
@@ -375,9 +382,9 @@ class Engine:
         created = pending.get("created_at")
         return bool(created) and at - _parse(created) < UNPINNED_SETTLE_GRACE
 
-    def _settle_pending(self) -> None:
+    def _settle_pending(self, settings: dict) -> None:
         for row in self.store.in_status("done", "superseded"):
-            if row["settled"] or not row["thread_id"]:
+            if row["repo"] not in settings["repos"] or row["settled"] or not row["thread_id"]:
                 continue
             try:
                 self.t3.settle(row["thread_id"])

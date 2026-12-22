@@ -80,13 +80,13 @@ export function reposSection({ onSaved }) {
       h(
         "div",
         { class: "form-grid" },
-        form.field({ path: "rules.review_requested", label: "review requested", type: "checkbox", help: "review MRs that request your review" }),
-        form.field({ path: "rules.skip_drafts", label: "skip drafts", type: "checkbox", help: "wait while the MR is a draft" }),
+        form.field({ path: "rules.review_requested", label: "review requested", type: "checkbox", help: "review changes that request your review" }),
+        form.field({ path: "rules.skip_drafts", label: "skip drafts", type: "checkbox", help: "wait while the change is a draft" }),
         form.field({ path: "rules.wait_for_pipeline", label: "wait for pipeline", type: "checkbox", help: "wait until the head pipeline or checks succeed" }),
-        form.field({ path: "rules.include_authors", label: "include authors", type: "list", help: "also review every open MR by these authors (comma separated)" }),
-        form.field({ path: "rules.exclude_authors", label: "exclude authors", type: "list", help: "never review MRs by these authors" }),
-        form.field({ path: "rules.require_labels", label: "require labels", type: "list", help: "review only MRs carrying all of these labels" }),
-        form.field({ path: "rules.exclude_labels", label: "exclude labels", type: "list", help: "skip MRs carrying any of these labels" }),
+        form.field({ path: "rules.include_authors", label: "include authors", type: "list", help: "also review every open change by these authors (comma separated)" }),
+        form.field({ path: "rules.exclude_authors", label: "exclude authors", type: "list", help: "never review changes by these authors" }),
+        form.field({ path: "rules.require_labels", label: "require labels", type: "list", help: "review only changes carrying all of these labels" }),
+        form.field({ path: "rules.exclude_labels", label: "exclude labels", type: "list", help: "skip changes carrying any of these labels" }),
       ),
       form.errorBox,
       footer,
@@ -117,7 +117,7 @@ export function reposSection({ onSaved }) {
         : h("span", { class: "caption" }, "every value comes from nix")
       : confirmButton({
           label: "remove repo",
-          question: "stop watching this repo and forget its settings?",
+          question: "remove this repo’s settings, cancel unfinished reviews and hide its history?",
           confirm: "remove",
           cancel: "keep",
           danger: true,
@@ -176,8 +176,8 @@ export function reposSection({ onSaved }) {
 
 function addRepoForm({ onSaved }) {
   const inputs = {
-    forge: h("select", { id: "add-forge" }, h("option", { value: "gitlab" }, "gitlab"), h("option", { value: "github" }, "github")),
-    path: h("input", { type: "text", id: "add-path", placeholder: "group/subgroup/project or owner/repo", autocomplete: "off" }),
+    forge: h("select", { id: "add-forge" }, h("option", { value: "github" }, "github"), h("option", { value: "gitlab" }, "gitlab")),
+    path: h("input", { type: "text", id: "add-path", placeholder: "owner/repo or group/subgroup/project", autocomplete: "off" }),
     checkout: h("input", { type: "text", id: "add-checkout", placeholder: "/home/sgiath/develop/…", autocomplete: "off" }),
     t3_project: h("input", { type: "text", id: "add-project", placeholder: "t3 project name", autocomplete: "off" }),
     context: h("textarea", { id: "add-context", rows: 3, placeholder: "optional review instructions for this repo" }),

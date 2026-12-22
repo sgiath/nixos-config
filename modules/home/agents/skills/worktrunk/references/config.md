@@ -461,8 +461,8 @@ Name the forge explicitly for SSH aliases or self-hosted instances, where it can
 
 ```toml
 [forge]
-platform = "github"  # or "gitlab", "gitea" (experimental), "azure-devops" (experimental)
-hostname = "github.example.com"  # Example: API host (GHE / self-hosted GitLab)
+platform = "github"  # or "gitea" (experimental), "azure-devops" (experimental)
+hostname = "github.example.com"  # GitHub Enterprise API host
 ```
 
 ## Commit-message append [experimental]
@@ -623,7 +623,7 @@ $ wt config show --full
 
 This tests:
 
-- **CI tool status** - Whether `gh` (GitHub) or `glab` (GitLab) is installed and authenticated
+- **CI tool status** - Whether the GitHub CLI (`gh`) is installed and authenticated
 - **Commit generation** - Whether the LLM command can generate commit messages
 - **Version check** - Whether a newer version is available on GitHub
 
@@ -1064,11 +1064,11 @@ Global Options:
 
 CI status cache.
 
-Caches GitHub/GitLab CI status for display in [`wt list`](https://worktrunk.dev/list/#ci-status).
+Caches GitHub CI status for display in [`wt list`](https://worktrunk.dev/list/#ci-status).
 
-Requires `gh` (GitHub) or `glab` (GitLab) CLI, authenticated. Platform auto-detects from the remote URL; set `forge.platform = "github"` (or `"gitlab"`) in `.config/wt.toml` for SSH host aliases or self-hosted instances. For GitHub Enterprise or self-hosted GitLab, also set `forge.hostname`.
+Authenticate with `gh`. Worktrunk detects GitHub from the remote URL. For SSH aliases, set `forge.platform = "github"` in `.config/wt.toml`. For GitHub Enterprise, also set `forge.hostname`.
 
-Checks open PRs/MRs first, then branch pipelines for branches with upstream. Local-only branches (no remote tracking) show blank.
+Checks open PRs first, then branch workflows for branches with upstream. Local-only branches (no remote tracking) show blank.
 
 Results cache for 30-60 seconds. Indicators dim when local changes haven't been pushed.
 
