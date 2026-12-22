@@ -13,25 +13,44 @@ const reasons = {
 const state = { ready: "awaiting review", external: "awaiting review", running: "reviewing", clean: "no malicious intent detected",
   malicious: "possible malicious change", unsure: "unable to determine intent", failed: "review incomplete", submitted: "check GitHub" };
 
+const investigations = {
+  ready: "awaiting review", checking: "checking T3…", running: "investigation in progress", complete: "investigation complete",
+  incomplete: "investigation incomplete", unverified: "couldn’t verify investigation",
+  changed: "changes moved · investigate again", submitted: "approval submitted · waiting for the security check",
+  uncertain: "approval delivery uncertain · check GitHub",
+};
+
+function approvalQuestion(item) {
+  const title = `${item.repo} #${item.number}`;
+  if (item.status === "clean") return `Approve ${title} at ${item.head.slice(0, 10)} on GitHub?`;
+  const merge = item.auto_merge ? "Auto-merge is on. The PR may merge immediately." : "Auto-merge is off.";
+  return h("span", { class: "manual-approval" },
+    h("strong", null, `Approve ${title} as sgiath on GitHub?`),
+    h("span", null, "Commit ", h("code", null, item.head)),
+    h("span", null, `Held for ${reasons[item.reason] ?? "independent review"}. Mythos issued no clearance.`),
+    h("span", { class: item.auto_merge ? "accent" : "" }, `Your approval can clear the security check. ${merge}`));
+}
+
 function controls(item) {
-  const investigating = item.status === "external";
-  if (item.pending) return h("span", { class: "caption" }, investigating ? "opening T3…" : "checking eligibility…");
-  if (!(investigating ? item.investigation_token : item.token)) return null;
+  const manual = item.status === "external";
+  if (item.pending) return h("span", { class: "caption" }, manual && !item.thread ? "opening T3…" : "checking eligibility…");
   const act = async (action) => {
     try {
       await api.securityAction(item, action);
-      toast(action === "approve" ? "checking approval" : "review queued");
+      toast(action.startsWith("approve") ? "checking approval" : "review queued");
     } catch (error) {
       toast(error.message, "error");
     }
     await security.refresh();
   };
-  if (investigating) {
+  if (item.investigation_token) {
     return h("button", { class: "btn small", type: "button", onclick: () => act("investigate") }, "Review in T3 Code");
   }
-  if (item.status === "clean") {
-    return confirmButton({ label: "Approve as sgiath", question: `Approve #${item.number} at ${item.head.slice(0, 10)} on GitHub?`,
-      confirm: "Submit approval", cancel: "Cancel", danger: false, onConfirm: () => act("approve") });
+  if (!item.token) return null;
+  if (item.status === "clean" || item.investigation === "complete") {
+    return confirmButton({ label: "Approve as sgiath", question: approvalQuestion(item),
+      confirm: "Submit approval", cancel: "Cancel", danger: false, focusCancel: manual,
+      onConfirm: () => act(manual ? "approve_manual" : "approve") });
   }
   return h("button", { class: "btn small", type: "button", onclick: () => act("start") }, "Start review in T3");
 }
@@ -46,14 +65,14 @@ function entry(item, detail) {
   return h("article", { class: "security-review" },
     h("h2", null, detail ? title : external ? externalLink(github, title, "hi") : h("a", { href }, title),
       " · ", h("code", { title: item.head }, sha)),
-    metaLine([reasons[item.reason] ?? "independent review required", h("strong", { class: "hi" }, state[item.status]),
+    metaLine([reasons[item.reason] ?? "independent review required", h("strong", { class: "hi" }, investigations[item.investigation] ?? state[item.status]),
       !external && externalLink(github, "GitHub ↗"),
       !external && thread && externalLink(thread, "T3 thread ↗")]),
-    detail && item.summary ? h("p", { class: "security-summary" }, item.summary) : null,
+    (detail || external) && item.summary ? h("p", { class: "security-summary" }, item.summary) : null,
     item.error ? h("p", { class: "accent" }, item.error) : null,
     external ? h("div", { class: "actions" },
-      thread ? externalLink(thread, "Open in T3 Code ↗", "btn small") : controls(item),
-      (thread || item.investigation_token || item.pending) && h("span", { class: "caption" }, "read-only"),
+      thread && externalLink(thread, "Open in T3 Code ↗", "btn small"),
+      controls(item),
       externalLink(github, "Review on GitHub ↗", "low")) :
       detail ? controls(item) : h("a", { href, class: "low" }, "view review →"));
 }
@@ -61,9 +80,9 @@ function entry(item, detail) {
 export const security = {
   async mount(root, params, [number, head]) {
     const host = h("div");
-    this.page = { host, number, head };
+    this.page = { host, number, head, cards: new Map() };
     replace(root, sectionHead("01", "security reviews", { tools: number ? h("a", { href: "#/security" }, "all holds") : null }),
-      h("p", { class: "low" }, "Mythos 5.2 investigates the selected revision in T3. Read-only investigations leave approval to an independent writer on GitHub."),
+      h("p", { class: "low" }, "Mythos 5.2 investigates the commit in T3. Read the report before approving. Only an independent writer can approve on GitHub."),
       host);
     await this.refresh();
   },
@@ -76,13 +95,24 @@ export const security = {
       if (page !== this.page) return;
       const { host, number, head } = page;
       const rows = number ? items.filter((r) => r.status !== "external" && String(r.number) === number && r.head === head) : items;
-      const sig = JSON.stringify(rows);
-      if (page.sig === sig) return;
-      page.sig = sig;
-      replace(host, rows.length ? rows.map((r) => entry(r, !!number)) :
-        h("p", { class: "empty" }, number ? "No local review is available for this revision. Check the latest PR." : "No holds ready for independent review."));
+      const cards = new Map();
+      for (const row of rows) {
+        const key = JSON.stringify(row);
+        cards.set(key, page.cards.get(key) ?? entry(row, !!number));
+      }
+      page.cards = cards;
+      if (!cards.size) {
+        replace(host, h("p", { class: "empty" }, number ? "No local review is available for this revision. Check the latest PR." : "No holds ready for independent review."));
+        return;
+      }
+      const nodes = [...cards.values()];
+      if (host.childElementCount === nodes.length && nodes.every((node, i) => node === host.children[i])) return;
+      const focused = document.activeElement;
+      host.replaceChildren(...nodes);
+      if (host.contains(focused)) focused.focus({ preventScroll: true });
     } catch {
-      page.sig = null;
+      if (page !== this.page) return;
+      page.cards.clear();
       replace(page.host, h("p", { class: "empty accent" }, "Security review status is unavailable."));
     }
   },

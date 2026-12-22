@@ -50,6 +50,9 @@ class T3(Protocol):
         """Start a thread at the project's root checkout with this model selection. The same
         `client_request_id` replays the first launch. Returns {"thread_id", "run_id", "url"}."""
 
+    def investigation_status(self, thread_id: str, run_id: str | None,
+                             project: str, model: Selection) -> tuple[str, str | None]: ...
+
     def read(self, thread_id: str) -> ThreadState: ...
 
     def send(self, thread_id: str, message: str) -> None: ...
@@ -97,7 +100,8 @@ class T3Client:
         """T3 replays a `clientRequestId` only within one bearer session, and the bearer rotates; so the title also
         carries the request id, and a thread already carrying it is adopted instead of starting a second one."""
         if found := self.find(project=project, client_request_id=client_request_id):
-            return found
+            # T3 lists latestRunId, which can refer to a follow-up. Verify the original from the run history.
+            return dict(found, run_id=None) if read_only else found
         tag = _title_tag(client_request_id)
         result = self._call("t3_thread_launch", {
             "projectId": project,
@@ -114,6 +118,52 @@ class T3Client:
             "clientRequestId": client_request_id,
         })
         return {"thread_id": result["threadId"], "run_id": result.get("runId"), "url": result.get("link")}
+
+    def investigation_status(self, thread_id: str, run_id: str | None,
+                             project: str, model: Selection) -> tuple[str, str | None]:
+        reports = set()
+        after, latest = -1, None
+        for _ in range(50):
+            data = self._call("t3_thread_read", {
+                "threadId": thread_id, "view": "messages", "afterPosition": after,
+                "limit": 100, "runLimit": 50, "maxCharsPerItem": 256,
+            }, timeout=5)
+            thread = data["thread"]
+            if (thread["threadId"] != thread_id or thread["projectId"] != project
+                    or thread["runtimeMode"] != "approval-required" or thread["interactionMode"] != "plan"
+                    or thread["providerInstanceId"] != model.provider or thread["model"] != model.model):
+                return "unverified", None
+            if thread["status"] in ACTIVE or thread.get("activeRunId") or thread.get("pendingBackgroundTasks"):
+                return "running", None
+            if thread["status"] != "completed" or thread["pendingRequestCount"] != 0:
+                return "incomplete", None
+            if latest is not None and latest != thread["latestRunId"]:
+                return "unverified", None
+            latest = thread["latestRunId"]
+            reports.update(item["runId"] for item in data["items"]
+                           if item.get("runId") and item["type"] == "assistant_message" and not item.get("subagentId")
+                           and item["status"] == "completed" and item["sourceThreadId"] == thread_id
+                           and item["visibility"] == "local" and item["createdBy"] == "agent"
+                           and (item.get("text") or "").strip())
+            if not data.get("hasMore"):
+                break
+            if not isinstance(data.get("nextPosition"), int) or data["nextPosition"] <= after:
+                return "unverified", None
+            after = data["nextPosition"]
+        else:
+            return "unverified", None
+        runs = sorted(data["recentRuns"], key=lambda run: run["ordinal"])
+        if (not runs or len(runs) != thread["runCount"] or runs[-1]["runId"] != latest
+                or (run_id is not None and run_id != runs[0]["runId"])):
+            return "unverified", None
+        for ordinal, run in enumerate(runs, 1):
+            if (not run["runId"] or run["ordinal"] != ordinal or run["status"] != "completed"
+                    or run["providerInstanceId"] != model.provider or run["model"] != model.model
+                    or run.get("executedModel") != model.model):
+                return "unverified", None
+            if run["runId"] not in reports:
+                return "incomplete", None
+        return "complete", latest
 
     def read(self, thread_id: str) -> ThreadState:
         thread = self._call("t3_thread_read", {"threadId": thread_id, "view": "messages", "limit": 1, "runLimit": 1})
@@ -237,12 +287,12 @@ class T3Client:
 
     # MCP transport
 
-    def _call(self, tool: str, arguments: dict) -> dict:
+    def _call(self, tool: str, arguments: dict, *, timeout=120) -> dict:
         with self._lock:
             for attempt in range(2):
                 self._ensure_session()
                 try:
-                    response = self._rpc("tools/call", {"name": tool, "arguments": arguments})
+                    response = self._rpc("tools/call", {"name": tool, "arguments": arguments}, timeout=timeout)
                 except _Expired:
                     self._mcp = None
                     if attempt:
@@ -269,10 +319,10 @@ class T3Client:
                 raise T3Error(f"MCP initialize: {init['error']}")
             self._notify_initialized()
 
-    def _rpc(self, method: str, params: dict) -> dict:
+    def _rpc(self, method: str, params: dict, *, timeout=120) -> dict:
         self._request += 1
         body = {"jsonrpc": "2.0", "id": self._request, "method": method, "params": params}
-        status, headers, text = self._http(body)
+        status, headers, text = self._http(body, timeout=timeout)
         if method == "initialize":
             self._mcp = headers.get("mcp-session-id") or ""
         return _decode(text)
@@ -280,7 +330,7 @@ class T3Client:
     def _notify_initialized(self) -> None:
         self._http({"jsonrpc": "2.0", "method": "notifications/initialized"})
 
-    def _http(self, body: dict) -> tuple[int, dict, str]:
+    def _http(self, body: dict, *, timeout=120) -> tuple[int, dict, str]:
         headers = {
             "Authorization": f"Bearer {self._token}",
             "Content-Type": "application/json",
@@ -291,7 +341,7 @@ class T3Client:
             headers["Mcp-Session-Id"] = self._mcp
         request = urllib.request.Request(self._origin() + "/mcp", data=json.dumps(body).encode(), headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=120) as response:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.status, {k.lower(): v for k, v in response.headers.items()}, response.read().decode()
         except urllib.error.HTTPError as error:
             if error.code == 401:

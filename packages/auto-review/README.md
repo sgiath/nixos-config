@@ -11,22 +11,26 @@ It replaces the Spain G2N sprint poller in `~/.agents/local/spain-review/`, whic
 With the local security adapter installed, the Security tab shows current revisions ready for independent
 review across repositories. Opening the list launches nothing.
 
-For a hold requiring manual approval, **Review in T3 Code** starts a read-only investigation in the watched
-repository's T3 project. It uses Claude Code Mythos 5.2 high in plan mode with approval required. The brief
-identifies the repository, PR number and exact commit. It asks for GitHub reads and a report in the thread,
-including any content the reviewer could not inspect. **Open in T3 Code** returns to the same investigation
-after a refresh or restart. The investigation cannot supply an approval verdict to the app. **Review on GitHub**
-opens the changed files for the independent writer.
+For inspection limits such as binary content, **Review in T3 Code** starts a read-only investigation in the
+watched repository's T3 project. It uses Claude Code Mythos 5.2 high in plan mode with approval required.
+**Open in T3 Code** reopens the report, including anything the agent could not inspect.
 
-For a revision eligible for local approval, open the review and choose **Start review in T3**.
-The worker calls the trusted adapter for an eligibility check and a fixed brief. The tool-enabled T3 thread
-runs a restricted review helper. It receives no raw PR text. Completed verdicts survive restarts and have no
-time limit. A new push needs a fresh review.
+When the investigation and any follow-ups finish, an independent writer can choose **Approve as sgiath**
+on a delivered, eligible hold. Read the report first. The agent gives no clearance verdict. The confirmation
+shows the repository, PR, full commit, hold reason and auto-merge setting. **Submit approval** posts a GitHub
+review as sgiath. This can clear the security check and let the PR merge. **Cancel** or Escape backs out.
+A new follow-up invalidates a pending confirmation. A failed or unverifiable investigation, possible abuse
+or uncertain intent leaves **Review on GitHub** available for a separate decision.
 
-**Approve as sgiath** is available only after a clean verdict. Confirm the displayed revision separately.
-The worker rechecks eligibility and the reviewed change before submitting the pinned approval. Pause and quiet
-hours stop launches and submissions. Dry run prevents submission. This manual flow does not change automatic
-review settings. The local adapter and its data belong outside the public package.
+For a hold with a local review page, choose **Start review in T3** there. The worker checks eligibility
+and supplies a fixed brief. The tool-enabled T3 thread runs a restricted review helper and receives no raw
+PR text. These reviews still require a clean verdict before **Approve as sgiath** appears.
+
+The worker rechecks eligibility and the reviewed changes before submitting a pinned approval. Unrelated base
+updates preserve the review. A new head or changed merge base requires a fresh review. Check GitHub if
+delivery is uncertain. The app will not automatically retry a submission. Pause and quiet hours stop launches
+and submissions. Dry run prevents submission. Ordinary review settings stay the same. The adapter and its
+data belong outside the public package.
 
 ## How a review runs
 
@@ -199,8 +203,8 @@ preview. A hidden marker is always appended after the body; the service uses it 
 - `$XDG_STATE_HOME/auto-review/state.db`: reviews, findings, tracked threads, deferred approvals, and the newest
   5000 events (SQLite).
 - `$XDG_STATE_HOME/auto-review/overrides.json`: UI settings.
-- `$XDG_STATE_HOME/auto-review/security/investigations/` stores launch identities and links by repository,
-  PR number and commit, separately from local approval records.
+- `$XDG_STATE_HOME/auto-review/security/investigations/` stores each investigation's alert, base commit,
+  T3 launch identity, link and submission status by repository, PR number and head commit.
 - `$XDG_STATE_HOME/auto-review/runs/<id>-<attempt>/`: MR evidence, brief, verdict for one attempt; never reused.
 
 Credentials: none of its own. GitLab goes through the `glab` login and GitHub through `gh` with `GH_TOKEN`, which the

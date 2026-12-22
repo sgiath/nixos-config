@@ -1421,6 +1421,17 @@ html[data-paused="true"] .orbit-revolve {
   overflow-wrap: anywhere;
 }
 
+.manual-approval {
+  display: grid;
+  gap: 4px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.manual-approval code {
+  white-space: normal;
+}
+
 .security-summary {
   white-space: pre-wrap;
   overflow-wrap: anywhere;

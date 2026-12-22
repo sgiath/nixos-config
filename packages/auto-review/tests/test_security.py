@@ -128,10 +128,287 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual(unchanged["status"], "ready")
         self.assertTrue(all(c.args[0] == "list" for c in self.backend.call_args_list))
 
+    def investigation(self, *, adopt=False):
+        self.enable()
+        self.watch = dict(enabled=True, t3_project="home")
+        self.engine.settings.return_value["repos"]["github:CrazyEggInc/vpc"] = self.watch
+        self.key = f"/api/security/vpc/123/{self.head}"
+        self.manual = dict(self.row, repo="vpc", hold=None, reason="binary", alert=7, sent=1700000000,
+                           base="b" * 40, auto_merge=False, manual=True)
+        self.holds[:] = [self.manual]
+        self.submissions = []
+
+        def adapter(action, **args):
+            if action == "list":
+                return self.holds
+            self.assertEqual(action, "confirm_manual")
+            self.submissions.append(args)
+            return {"submitted": True}
+
+        self.backend.side_effect = adapter
+        self.engine.t3 = T3Client()
+        self.thread = dict(threadId="mcp:trial", projectId="home", latestRunId="first", status="completed",
+                           model="claude-mythos-5-2", providerInstanceId="claudeAgent", pendingRequestCount=0,
+                           activeRunId=None, interactionMode="plan", runtimeMode="approval-required", runCount=1)
+        self.run = dict(status="completed", runId="first", ordinal=1, providerInstanceId="claudeAgent",
+                        model="claude-mythos-5-2", executedModel="claude-mythos-5-2")
+        self.report = dict(type="assistant_message", status="completed", runId="first", sourceThreadId="mcp:trial",
+                           text="One concern for the independent writer.", createdBy="agent", visibility="local")
+        responses = {"t3_thread_list": {"threads": []}, "orchestrator_capabilities": {"providers": []},
+                     "t3_thread_launch": dict(threadId="mcp:trial", runId="first",
+                                             link="https://app.t3.codes/threads/env/mcp%3Atrial"),
+                     "t3_thread_read": dict(thread=self.thread, recentRuns=[self.run], items=[self.report])}
+        self.history = responses["t3_thread_read"]
+
+        def t3(tool, args, **kwargs):
+            if adopt and tool == "t3_thread_list":
+                self.thread.update(latestRunId="next", runCount=2)
+                self.history["recentRuns"].append(dict(self.run, runId="next", ordinal=2))
+                self.history["items"].append(dict(self.report, runId="next"))
+                return {"threads": [dict(self.thread, title="Investigate " + args["titleContains"],
+                                         link=responses["t3_thread_launch"]["link"])]}
+            return responses[tool]
+
+        self.enterContext(patch.object(self.engine.t3, "_call", side_effect=t3))
+        [item] = self.request()[1]
+        self.assertEqual(self.request(dict(action="investigate", token=item["investigation_token"]))[0], 202)
+        self.app.worker._actions()
+        self.setup_app()
+
+    def test_adopting_a_lost_launch_does_not_mistake_a_follow_up_for_the_original_run(self):
+        self.investigation(adopt=True)
+        [item] = self.request()[1]
+        self.assertTrue(item["token"], "An adopted investigation must retain its original completed report")
+        self.assertEqual(self.request(dict(action="approve_manual", token=item["token"]))[0], 202)
+        self.app.worker._actions()
+        self.assertEqual(len(self.submissions), 1)
+
+    def test_status_uses_completed_reports_across_pages_and_handles_a_missing_page(self):
+        self.investigation()
+        self.thread.update(latestRunId="next", runCount=2)
+        follow = dict(self.run, runId="next", ordinal=2)
+        history = dict(thread=self.thread, recentRuns=[follow, self.run])
+        pages = {-1: dict(history, hasMore=True, nextPosition=5,
+                          items=[{"type": "user_message"}, self.report, dict(self.report, text="")]),
+                 5: dict(history, hasMore=False, items=[dict(self.report, runId="next")])}
+        self.engine.t3._call.side_effect = lambda tool, args, **kwargs: pages[args["afterPosition"]]
+        [item] = self.request()[1]
+        self.assertTrue(item["token"], "A paged history still contains both final reports")
+        pages[-1]["hasMore"] = False
+        [missing] = self.request()[1]
+        self.assertFalse(missing["token"])
+
+    def test_refresh_overlapping_submission_cannot_offer_a_stale_approval(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.investigation()
+        [item] = self.request()[1]
+        action = dict(action="approve_manual", token=item["token"])
+        self.assertEqual(self.request(action)[0], 202)
+        started, release = threading.Event(), threading.Event()
+
+        def read(tool, args, **kwargs):
+            if not started.is_set():
+                started.set()
+                self.assertTrue(release.wait(4))
+            return self.history
+
+        self.engine.t3._call.side_effect = read
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            refresh = pool.submit(self.request)
+            try:
+                self.assertTrue(started.wait(2))
+                self.app.worker._actions()
+            finally:
+                release.set()
+            status, (result,) = refresh.result(timeout=3)
+        self.assertEqual(status, 200)
+        self.assertFalse(result["token"], "The write completed during the list refresh")
+        self.assertEqual(self.request()[1][0]["investigation"], "submitted")
+        self.assertEqual(len(self.submissions), 1)
+
+    def test_pre_upgrade_link_stays_available_without_allowing_submission_or_relaunch(self):
+        self.investigation()
+        [record] = (self.home / "security" / "investigations").glob("*.json")
+        old = json.loads(record.read_text())
+        record.write_text(json.dumps({"ticket": old["ticket"], "thread": old["thread"]}))
+        self.setup_app()
+        [legacy] = self.request()[1]
+        self.assertEqual(legacy.get("thread"), old["thread"])
+        self.assertEqual(legacy["investigation"], "unverified")
+        self.assertFalse(legacy["token"] or legacy["investigation_token"])
+
+    def test_completed_investigation_explains_why_confirmation_is_unavailable(self):
+        self.investigation()
+        settings = self.engine.settings.return_value
+        for target, change, reason in [(settings, {"paused": True}, "paused"),
+                                       (settings, {"dry_run": True}, "dry run"),
+                                       (self.manual, {"sent": 0}, "delivery"),
+                                       (self.manual, {"manual": False}, "GitHub")]:
+            with self.subTest(change=change), patch.dict(target, change):
+                [item] = self.request()[1]
+                self.assertIsNone(item["token"])
+                self.assertIn(reason, item.get("summary", ""))
+
+    def test_auto_merge_is_current_for_the_confirmation_and_status_errors_are_isolated(self):
+        self.investigation()
+        self.manual["auto_merge"] = False
+        [before] = self.request()[1]
+        self.assertIs(before.get("auto_merge"), False)
+        self.manual["auto_merge"] = True
+        [after] = self.request()[1]
+        self.assertIs(after["auto_merge"], True)
+        self.assertNotEqual(before["token"], after["token"])
+        self.assertEqual(self.request(dict(action="approve_manual", token=before["token"]))[0], 409)
+        self.holds.append(dict(self.row, repo="ce"))
+        self.engine.t3._call.side_effect = TimeoutError("private response")
+        status, rows = self.request()
+        self.assertEqual(status, 200)
+        unavailable, local = rows
+        self.assertEqual(unavailable["investigation"], "unverified")
+        self.assertIsNone(unavailable["token"])
+        self.assertNotIn("private response", json.dumps(rows))
+        self.assertTrue(local["token"])
+        self.assertEqual(self.request(dict(action="approve_manual", token=after["token"]))[0], 409)
+
+    def test_unreadable_investigation_cannot_hide_other_holds_or_allow_a_new_action(self):
+        self.investigation()
+        self.holds.append(dict(self.row, repo="ce"))
+        [record] = (self.home / "security" / "investigations").glob("*.json")
+        record.write_text("{")
+        status, rows = self.request()
+        self.assertEqual(status, 200)
+        invalid, local = rows
+        self.assertEqual(invalid["investigation"], "unverified")
+        self.assertFalse(invalid.get("token") or invalid.get("investigation_token"))
+        self.assertTrue(local["token"])
+
+    def test_slow_t3_does_not_hide_other_reviews_or_block_canceling_a_stale_grant(self):
+        from concurrent.futures import ThreadPoolExecutor, wait
+
+        self.investigation()
+        [item] = self.request()[1]
+        self.holds.append(dict(self.row, repo="ce"))
+        release = threading.Event()
+        self.engine.t3._call.side_effect = lambda *args, **kwargs: release.wait(5)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            refresh = pool.submit(self.request)
+            try:
+                completed, _ = wait([refresh], timeout=3.5)
+                self.assertIn(refresh, completed, "Security must stay usable while T3 is unresponsive")
+                status, (stalled, local) = refresh.result()
+                self.assertEqual(status, 200)
+                self.assertIsNone(stalled["token"])
+                self.assertTrue(local["token"])
+                self.assertEqual(self.request(dict(action="approve_manual", token=item["token"]))[0], 409)
+            finally:
+                release.set()
+
+    def test_completed_investigation_allows_only_a_separate_pinned_manual_approval(self):
+        self.investigation()
+        [item] = self.request()[1]
+        self.assertTrue(item["token"], "a completed report needs an explicit manual confirmation")
+        self.assertEqual(item["status"], "external")
+        self.assertEqual(item["investigation"], "complete")
+        self.assertFalse(item.get("investigation_token"))
+        self.assertEqual(self.submissions, [])
+        self.assertEqual(self.request(dict(action="approve", token=item["token"]))[0], 409)
+        confirm = dict(action="approve_manual", token=item["token"])
+        self.assertEqual(self.request(confirm, origin="https://elsewhere.invalid")[0], 403)
+        self.assertEqual(self.request(confirm)[0], 202)
+        self.assertEqual(self.request(confirm)[0], 409)
+        self.assertEqual(self.submissions, [])
+        self.app.worker._actions()
+        [submission] = self.submissions
+        self.assertEqual(submission, dict(repo="vpc", number=123, head=self.head, hold=7,
+                                          base="b" * 40, ticket=submission["ticket"], reason="binary",
+                                          auto_merge=False))
+        self.setup_app()
+        [after] = self.request()[1]
+        self.assertIsNone(after["token"])
+        self.assertEqual(after["investigation"], "submitted")
+        self.assertEqual(after["thread"], item["thread"])
+
+    def test_unverified_investigation_has_no_grant_and_a_queued_approval_is_rechecked(self):
+        self.investigation()
+        for target, change in [(self.thread, {"status": "running"}), (self.thread, {"pendingRequestCount": 1}),
+                               (self.thread, {"projectId": "elsewhere"}), (self.thread, {"latestRunId": "second"}),
+                               (self.thread, {"runtimeMode": "full-access"}), (self.thread, {"runCount": 2}),
+                               (self.thread, {"pendingBackgroundTasks": [{"kind": "command"}]}),
+                               (self.report, {"sourceThreadId": "different"}), (self.report, {"createdBy": "user"}),
+                               (self.run, {"status": "failed"}), (self.run, {"executedModel": "other"}),
+                               (self.report, {"runId": "other"}), (self.report, {"text": " "}),
+                               (self.manual, {"alert": 8}), (self.manual, {"sent": 0}),
+                               (self.manual, {"manual": False, "reason": "unsure"}),
+                               (self.watch, {"enabled": False}), (self.engine.settings.return_value, {"dry_run": True})]:
+            with self.subTest(change=change), patch.dict(target, change):
+                [item] = self.request()[1]
+                self.assertIsNone(item["token"])
+        for target, change in [(self.engine.settings.return_value, {"dry_run": True}),
+                               (self.thread, {"status": "interrupted"})]:
+            [item] = self.request()[1]
+            self.assertTrue(item["token"])
+            self.assertEqual(self.request(dict(action="approve_manual", token=item["token"]))[0], 202)
+            with patch.dict(target, change):
+                self.app.worker._actions()
+            self.assertEqual(self.submissions, [])
+
+    def test_follow_up_must_finish_and_cannot_replace_the_original_report_or_reuse_a_grant(self):
+        self.investigation()
+        [first] = self.request()[1]
+        self.assertTrue(first["token"])
+        self.assertEqual(self.request(dict(action="approve_manual", token=first["token"]))[0], 202)
+        self.thread.update(latestRunId="next", runCount=2)
+        follow = dict(self.run, runId="next", ordinal=2)
+        self.history["recentRuns"].insert(0, follow)
+        self.history["items"].append(dict(self.report, runId="next"))
+        self.app.worker._actions()
+        self.assertEqual(self.submissions, [])
+        [current] = self.request()[1]
+        self.assertTrue(current["token"], "A successful follow-up should leave the completed investigation usable")
+        self.assertNotEqual(first["token"], current["token"])
+        for obj, change in [(self.run, {"status": "failed"}), (self.report, {"text": ""}),
+                            (follow, {"status": "running"}), (self.thread, {"activeRunId": "next"})]:
+            with self.subTest(change=change), patch.dict(obj, change):
+                [unverified] = self.request()[1]
+                self.assertFalse(unverified["token"])
+
+    def test_new_hold_and_uncertain_submission_cannot_reuse_a_completed_investigation(self):
+        self.investigation()
+        [item] = self.request()[1]
+        self.assertTrue(item["token"])
+        self.manual["alert"] += 1
+        [replacement] = self.request()[1]
+        self.assertFalse(replacement["token"])
+        self.assertTrue(replacement["investigation_token"])
+        self.assertEqual(self.request(dict(action="approve_manual", token=item["token"]))[0], 409)
+        self.manual["alert"] -= 1
+        [original] = self.request()[1]
+        self.assertTrue(original["token"])
+        self.assertNotEqual(original["token"], item["token"])
+        call = self.backend.side_effect
+
+        def lost_reply(action, **args):
+            receipt = call(action, **args)
+            if action == "confirm_manual":
+                self.manual["attempted"] = True
+                raise TimeoutError()
+            return receipt
+
+        self.backend.side_effect = lost_reply
+        self.assertEqual(self.request(dict(action="approve_manual", token=original["token"]))[0], 202)
+        self.app.worker._actions()
+        self.setup_app()
+        [after] = self.request()[1]
+        self.assertEqual(after["investigation"], "uncertain")
+        self.assertIsNone(after["token"])
+        self.assertFalse(after.get("investigation_token"))
+        self.assertEqual(len(self.submissions), 1)
+
     def test_investigation_grants_expire_on_refresh_and_retry_adopts_a_lost_launch(self):
         self.enable()
         self.engine.settings.return_value["repos"]["github:CrazyEggInc/ce"]["t3_project"] = "home"
-        external = dict(self.row, repo="ce", hold=None, reason="unsure")
+        external = dict(self.row, repo="ce", hold=None, reason="unsure", alert=3, base="b" * 40)
         self.holds[:] = [external]
         token = self.request()[1][0].get("investigation_token")
         self.assertTrue(token)
@@ -145,7 +422,10 @@ class SecurityTest(unittest.TestCase):
             self.assertEqual(self.request(dict(action="investigate", token=token))[0], 202)
             self.app.worker._actions()
             self.setup_app()
+            external["base"] = "c" * 40
         first, retry = self.t3.launch.call_args_list
+        self.assertIn("b" * 40, first.kwargs["message"])
+        self.assertEqual(first.kwargs["message"], retry.kwargs["message"])
         self.assertEqual(first.kwargs["client_request_id"], retry.kwargs["client_request_id"])
         self.assertEqual(self.request()[1][0]["thread"], "t3-thread://v2/env/returned")
         self.assertTrue(all(c.args[0] == "list" for c in self.backend.call_args_list))

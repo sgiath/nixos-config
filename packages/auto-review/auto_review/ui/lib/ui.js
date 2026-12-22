@@ -13,7 +13,7 @@ export function toast(message, kind = "info", ms = 4500) {
 // A button that turns into "question [confirm] [cancel]" in place. Escape backs out.
 // The idle button stays quiet; only the armed confirm step wears the accent (danger) or not.
 // onConfirm may reject; the message is shown as an error toast and the button returns.
-export function confirmButton({ label, question, confirm = "confirm", cancel = "keep", danger = true, focus, onConfirm }) {
+export function confirmButton({ label, question, confirm = "confirm", cancel = "keep", danger = true, focus, focusCancel = false, onConfirm }) {
   const host = h("span", { class: "confirm" });
   const onKey = (e) => {
     if (e.key !== "Escape") return;
@@ -30,7 +30,7 @@ export function confirmButton({ label, question, confirm = "confirm", cancel = "
     const no = h("button", { class: "btn small text", type: "button", onclick: idle }, cancel);
     host.replaceChildren(h("span", { class: "question" }, question), yes, no);
     host.addEventListener("keydown", onKey);
-    yes.focus();
+    (focusCancel ? no : yes).focus();
   };
   const run = async (e) => {
     const btn = e.currentTarget;
