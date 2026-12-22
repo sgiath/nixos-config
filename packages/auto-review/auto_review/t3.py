@@ -61,6 +61,9 @@ class T3(Protocol):
 
     def settle(self, thread_id: str) -> None: ...
 
+    def settle_review(self, thread_id: str, project: str, run_id: str, *, clicked_at: float | None = None) -> bool:
+        """Settle only the approved run. Return False while it is still finishing."""
+
     def link(self, thread_id: str, url: str) -> None:
         """Attach the MR/PR at `url` to the thread; linking it again is a no-op."""
 
@@ -196,6 +199,30 @@ class T3Client:
 
     def settle(self, thread_id: str) -> None:
         self._call("t3_thread_organize", {"threadId": thread_id, "action": "settle"})
+
+    def settle_review(self, thread_id: str, project: str, run_id: str, *, clicked_at: float | None = None) -> bool:
+        result = self._call("t3_thread_read", {
+            "threadId": thread_id, "view": "messages", "limit": 100 if clicked_at is not None else 1,
+            "runLimit": 1, "maxCharsPerItem": 1,
+        }, timeout=5)
+        thread = result["thread"]
+        if thread["threadId"] != thread_id or thread["projectId"] != project:
+            raise T3Error("Unexpected security review thread")
+        if thread.get("settled") or thread.get("archived"):
+            return True
+        if clicked_at is None:
+            if thread["latestRunId"] != run_id:
+                return True
+        else:
+            # T3 can start a new run for a command notification or deliver a user message in the same run.
+            prompts = [_parse_ts(item.get("updatedAt")) for item in result["items"] if item["type"] == "user_message"]
+            if not prompts or any(t is None or t.timestamp() >= clicked_at for t in prompts):
+                return True
+        if thread["status"] in ACTIVE or thread.get("activeRunId") or thread.get("pendingBackgroundTasks"):
+            return False
+        if thread["status"] == "completed" and thread["pendingRequestCount"] == 0:
+            self.settle(thread_id)
+        return True
 
     def link(self, thread_id: str, url: str) -> None:
         self._call("link_pull_request", {"threadId": thread_id, "url": url})

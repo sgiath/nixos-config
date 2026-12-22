@@ -32,6 +32,11 @@ delivery is uncertain. The app will not automatically retry a submission. Pause 
 and submissions. Dry run prevents submission. Ordinary review settings stay the same. The adapter and its
 data belong outside the public package.
 
+With **auto settle** on, the worker settles the matching T3 thread once GitHub confirms your approval in
+the Security tab and the reviewed run has finished. A newer follow-up stays open. If T3 is unavailable,
+the worker retries settlement on later polls, including after a restart. Approving directly on GitHub
+leaves the thread open.
+
 ## How a review runs
 
 1. **Discover.** Each poll finds open MRs and PRs that request review from the authenticated user,
@@ -161,7 +166,7 @@ Nix changes take effect when Home Manager restarts the service.
 | `poll_interval_seconds` | `60` | Time between polls (minimum 15). |
 | `threshold` | `5` | Minimum `frequency × severity` that gets posted. |
 | `request_changes_threshold` | `30` | Minimum score of a posted or already open finding that requests changes (GitLab). |
-| `auto_settle` | `true` | Settle the T3 thread after posting or when nothing is posted. |
+| `auto_settle` | `true` | Settle T3 threads after ordinary reviews finish or GitHub confirms an approval from the Security tab. |
 | `note_template` | see `auto_review/note.py` | Top of every posted comment; variables below. |
 | `reviewer` | `claudeAgent` / `claude-opus-5-5` / `high` | Provider instance, model, effort. |
 | `max_concurrent` | `3` | Reviews running at once. |

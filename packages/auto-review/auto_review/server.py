@@ -54,6 +54,7 @@ class Worker:
             self._actions()
             self.running = True
             try:
+                self.security.settle_pending()
                 self.engine.tick()
             except Exception:  # noqa: BLE001 - a crashed tick must not stop the service; it is logged and retried
                 log.exception("poll failed")

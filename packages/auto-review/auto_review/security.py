@@ -61,9 +61,11 @@ class Security:
         self.refresh_lock = threading.Lock()
         self.reading = None
         self.finished = set()
-        self.pending = set()
+        self.pending = {}
         self.errors = {}
         self.grants = {}
+        self.settlements = set(self.state.glob("*.json")) | set((self.state / "investigations").glob("*.json"))
+        self.settle_warned = set()
 
     def call(self, operation, **args):
         if operation == "list" and not self.adapter.is_file():
@@ -83,9 +85,39 @@ class Security:
     def save(self, row, run):
         path = self.path(row)
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.write(path, run)
+        if run.get("settle"):
+            self.settlements.add(path)
+
+    @staticmethod
+    def write(path, run):
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(run))
         tmp.replace(path)
+
+    def settle_pending(self):
+        if not self.settlements or not self.engine.settings()["auto_settle"]:
+            return
+        for path in self.settlements.copy():
+            try:
+                run = json.loads(path.read_text())
+            except (OSError, ValueError) as exc:
+                log.warning("Skipping unreadable security record %s (%s)", path.stem, type(exc).__name__)
+                run = None
+            if isinstance(run, dict) and run.get("submission") and run.get("settle"):
+                try:
+                    if not self.engine.t3.settle_review(run["thread_id"], **run["settle"]):
+                        continue
+                    del run["settle"]
+                    self.write(path, run)
+                except Exception as exc:
+                    if path not in self.settle_warned:
+                        self.settle_warned.add(path)
+                        self.engine.record("warn", f"Could not settle security review {path.stem} "
+                                                   f"({type(exc).__name__}). Retrying on the next poll.")
+                    continue
+            self.settle_warned.discard(path)
+            self.settlements.discard(path)
 
     def read(self, row):
         path = self.path(row)
@@ -232,7 +264,7 @@ class Security:
                 raise Refused("This action is stale. Refresh the review.")
             del self.grants[key]
             self.errors.pop(key, None)
-            self.pending.add(key)
+            self.pending[key] = time.time()
             worker.submit("security", key, grant[0])
 
     def execute(self, key, binding):
@@ -257,7 +289,7 @@ class Security:
                 elif (action == "approve_manual" and state == "complete" and not settings["dry_run"]
                       and (run["base"], run["thread_id"], latest)
                       == (binding.base, binding.thread_id, binding.latest_run)):
-                    self.confirm(row, run)
+                    self.confirm(row, run, settings["auto_settle"], project, latest)
                 else:
                     raise Refused("Check the investigation and live mode before approving.")
             elif repo == "ce" and hold is not None:
@@ -268,7 +300,8 @@ class Security:
                 if action == "start" and state in ("ready", "failed"):
                     self.start(row)
                 elif action == "approve" and state == "clean" and not settings["dry_run"]:
-                    self.confirm(row, run)
+                    self.confirm(row, run, settings["auto_settle"], run.get("project"), run.get("run_id"),
+                                 clicked_at=self.pending[key])
                 else:
                     raise Refused("Approval requires a current clean review and live mode.")
             else:
@@ -286,7 +319,7 @@ class Security:
             self.engine.record("warn", f"security review {repo} #{number} · {message} ({type(exc).__name__})")
         finally:
             with self.lock:
-                self.pending.remove(key)
+                del self.pending[key]
                 self.finished.add(key)
 
     def investigate(self, row, action, project):
@@ -314,14 +347,15 @@ class Security:
                 message=info["message"], selection=MODEL, read_only=False,
                 client_request_id=f"auto-review:security:{row['number']}:{ticket}",
             )
-            run["thread"] = thread["url"]
+            run.update(thread=thread["url"], project=info["project"], thread_id=thread.get("thread_id"),
+                       run_id=thread.get("run_id"))
         except Exception:
             run["launch_failed"] = True
             self.save(row, run)
             raise
         self.save(row, run)
 
-    def confirm(self, row, run):
+    def confirm(self, row, run, auto_settle, project, run_id, *, clicked_at=None):
         if row["hold"] is None:
             result = self.call("confirm_manual", repo=row["repo"], number=row["number"], head=row["head"],
                                hold=run["alert"], base=run["base"], ticket=run["ticket"],
@@ -332,6 +366,8 @@ class Security:
             run["changed"] = True
         elif result.get("submitted") is True:
             run["submission"] = "Approval submitted. Waiting for the security check."
+            if auto_settle and project and run_id and run.get("thread_id"):
+                run["settle"] = dict(project=project, run_id=run_id, clicked_at=clicked_at)
         else:
             raise Refused("Could not verify the approval. Check GitHub.")
         self.save(row, run)

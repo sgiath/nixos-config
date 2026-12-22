@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from auto_review.server import App, _handler
-from auto_review.t3 import T3Client
+from auto_review.t3 import T3Client, T3Error
 
 
 class SecurityTest(unittest.TestCase):
@@ -54,7 +54,7 @@ class SecurityTest(unittest.TestCase):
         self.t3.launch.assert_not_called()
 
     def enable(self):
-        self.engine.settings.return_value = {"paused": False, "dry_run": False,
+        self.engine.settings.return_value = {"paused": False, "dry_run": False, "auto_settle": True,
                                              "repos": {"github:CrazyEggInc/ce": {"enabled": True}}}
         self.engine.t3 = self.t3
         self.t3.launch.return_value = {"url": "https://app.t3.codes/threads/test/example"}
@@ -157,7 +157,8 @@ class SecurityTest(unittest.TestCase):
         responses = {"t3_thread_list": {"threads": []}, "orchestrator_capabilities": {"providers": []},
                      "t3_thread_launch": dict(threadId="mcp:trial", runId="first",
                                              link="https://app.t3.codes/threads/env/mcp%3Atrial"),
-                     "t3_thread_read": dict(thread=self.thread, recentRuns=[self.run], items=[self.report])}
+                     "t3_thread_read": dict(thread=self.thread, recentRuns=[self.run], items=[self.report]),
+                     "t3_thread_organize": {"settled": True}}
         self.history = responses["t3_thread_read"]
 
         def t3(tool, args, **kwargs):
@@ -174,6 +175,139 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual(self.request(dict(action="investigate", token=item["investigation_token"]))[0], 202)
         self.app.worker._actions()
         self.setup_app()
+
+    def poll_once(self):
+        worker = self.app.worker
+        self.settings.get.return_value["poll_interval_seconds"] = 0
+        self.engine.tick.side_effect = worker.stopping.set
+        worker.run()
+
+    def settlements(self):
+        return [c.args[1] for c in self.engine.t3._call.call_args_list if c.args[0] == "t3_thread_organize"]
+
+    def test_manual_approval_settles_only_its_investigation_after_the_verified_receipt(self):
+        self.investigation(adopt=True)
+        [item] = self.request()[1]
+        action = dict(action="approve_manual", token=item["token"])
+        self.assertEqual(self.request(action)[0], 202)
+        self.assertEqual(self.settlements(), [])
+        self.poll_once()
+        self.assertEqual(self.request()[1][0]["investigation"], "submitted")
+        self.assertEqual(self.submissions[0]["head"], self.head)
+        self.setup_app()
+        self.poll_once()
+        self.assertEqual(len(self.submissions), 1)
+        self.assertEqual(self.settlements(), [{"threadId": "mcp:trial", "action": "settle"}])
+
+    def confirm_ce(self, history):
+        self.enable()
+        self.t3.launch.return_value.update(thread_id="example", run_id="review")
+        self.start()
+        (self.folder / "result").write_text(json.dumps(dict(decision="clean", summary="Clean")))
+        self.setup_app()
+        self.engine.t3 = T3Client()
+        self.enterContext(patch.object(self.engine.t3, "_call", return_value=history))
+        [item] = self.request()[1]
+        with patch("time.time", return_value=1797955200):
+            self.assertEqual(self.request(dict(action="approve", token=item["token"]))[0], 202)
+        self.poll_once()
+        self.assertEqual(self.request()[1][0]["status"], "submitted")
+
+    def test_clean_ce_approval_settles_the_original_thread_after_restart(self):
+        thread = dict(threadId="example", projectId="demo", latestRunId="review",
+                      pendingRequestCount=0, status="running", activeRunId="review")
+        items = [dict(type="user_message", runId="review", updatedAt="2026-12-22T15:59:00Z")]
+        self.confirm_ce(dict(thread=thread, items=items))
+        self.assertEqual(self.settlements(), [])
+        thread.update(status="completed", activeRunId=None)
+        self.setup_app()
+        self.poll_once()
+        self.assertEqual(self.settlements(), [{"threadId": "example", "action": "settle"}])
+
+    def test_ce_background_completion_is_part_of_the_review(self):
+        thread = dict(threadId="example", projectId="demo", latestRunId="resume",
+                      pendingRequestCount=0, status="completed")
+        items = [dict(type="user_message", runId="review", updatedAt="2026-12-22T15:59:00Z"),
+                 dict(type="assistant_message", runId="review"),
+                 dict(type="assistant_message", runId="resume")]
+        self.confirm_ce(dict(thread=thread, items=items))
+        self.assertEqual(self.settlements(), [{"threadId": "example", "action": "settle"}])
+
+    def check_newer_ce_message(self, run_id):
+        thread = dict(threadId="example", projectId="demo", latestRunId=run_id,
+                      pendingRequestCount=0, status="completed")
+        items = [dict(type="user_message", runId="review", updatedAt="2026-12-22T15:59:00Z"),
+                 dict(type="user_message", runId=run_id, updatedAt="2026-12-22T16:00:01Z")]
+        self.confirm_ce(dict(thread=thread, items=items))
+        self.assertEqual(self.settlements(), [])
+
+    def test_ce_follow_up_queued_after_the_click_is_left_open(self):
+        self.check_newer_ce_message("next")
+
+    def test_ce_follow_up_in_the_same_run_after_the_click_is_left_open(self):
+        self.check_newer_ce_message("review")
+
+    def test_retry_after_a_t3_outage_never_repeats_the_approval(self):
+        self.investigation()
+        [item] = self.request()[1]
+        self.assertEqual(self.request(dict(action="approve_manual", token=item["token"]))[0], 202)
+        call = self.engine.t3._call.side_effect
+
+        def offline(tool, args, **kwargs):
+            if tool == "t3_thread_organize":
+                raise T3Error("unavailable")
+            return call(tool, args, **kwargs)
+
+        self.engine.t3._call.side_effect = offline
+        self.poll_once()
+        [submitted] = self.request()[1]
+        self.assertEqual(submitted["investigation"], "submitted")
+        self.assertIsNone(submitted["error"])
+        self.assertEqual(self.settlements(), [{"threadId": "mcp:trial", "action": "settle"}])
+        self.holds.clear()
+        self.engine.t3._call.side_effect = call
+        with patch.dict(self.engine.settings.return_value, auto_settle=False):
+            self.setup_app()
+            self.poll_once()
+            self.assertEqual(len(self.settlements()), 1)
+        self.setup_app()
+        self.poll_once()
+        self.setup_app()
+        self.poll_once()
+        self.assertEqual(self.settlements(), [{"threadId": "mcp:trial", "action": "settle"}] * 2)
+        self.assertEqual(len(self.submissions), 1)
+
+    def test_follow_up_started_during_approval_stays_open(self):
+        self.investigation()
+        [item] = self.request()[1]
+        self.assertEqual(self.request(dict(action="approve_manual", token=item["token"]))[0], 202)
+        deliver = self.backend.side_effect
+
+        def follow_up(action, **args):
+            result = deliver(action, **args)
+            if action == "confirm_manual":
+                self.thread.update(status="running", latestRunId="next", activeRunId="next")
+            return result
+
+        self.backend.side_effect = follow_up
+        self.poll_once()
+        self.thread.update(status="completed", activeRunId=None)
+        self.setup_app()
+        self.poll_once()
+        self.assertEqual(len(self.submissions), 1)
+        self.assertEqual(self.settlements(), [])
+
+    def test_auto_settle_off_leaves_an_approved_investigation_open(self):
+        self.investigation()
+        self.engine.settings.return_value["auto_settle"] = False
+        [item] = self.request()[1]
+        self.assertEqual(self.request(dict(action="approve_manual", token=item["token"]))[0], 202)
+        self.poll_once()
+        self.engine.settings.return_value["auto_settle"] = True
+        self.setup_app()
+        self.poll_once()
+        self.assertEqual(len(self.submissions), 1)
+        self.assertEqual(self.settlements(), [])
 
     def test_adopting_a_lost_launch_does_not_mistake_a_follow_up_for_the_original_run(self):
         self.investigation(adopt=True)
@@ -399,8 +533,10 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual(self.request(dict(action="approve_manual", token=original["token"]))[0], 202)
         self.app.worker._actions()
         self.setup_app()
+        self.poll_once()
         [after] = self.request()[1]
         self.assertEqual(after["investigation"], "uncertain")
+        self.assertEqual(self.settlements(), [])
         self.assertIsNone(after["token"])
         self.assertFalse(after.get("investigation_token"))
         self.assertEqual(len(self.submissions), 1)
