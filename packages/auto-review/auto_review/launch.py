@@ -112,7 +112,7 @@ class Launcher:
             launched = engine.t3.launch(
                 project=repo["t3_project"], title=title + (" (dry run)" if settings["dry_run"] else ""),
                 message=message, selection=Selection(row["provider"], row["model"], row["effort"]),
-                client_request_id=engine.request_id(row),
+                client_request_id=engine.request_id(row), read_only=False,
             )
         except T3Error as error:
             failures = self.failures.get(row["id"], 0) + 1

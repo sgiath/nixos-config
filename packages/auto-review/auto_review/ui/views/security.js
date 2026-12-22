@@ -14,17 +14,21 @@ const state = { ready: "awaiting review", external: "awaiting review", running: 
   malicious: "possible malicious change", unsure: "unable to determine intent", failed: "review incomplete", submitted: "check GitHub" };
 
 function controls(item) {
-  if (item.pending) return h("span", { class: "caption" }, "checking eligibility…");
-  if (!item.token) return null;
+  const investigating = item.status === "external";
+  if (item.pending) return h("span", { class: "caption" }, investigating ? "opening T3…" : "checking eligibility…");
+  if (!(investigating ? item.investigation_token : item.token)) return null;
   const act = async (action) => {
     try {
       await api.securityAction(item, action);
-      toast(action === "start" ? "review queued" : "checking approval");
+      toast(action === "approve" ? "checking approval" : "review queued");
     } catch (error) {
       toast(error.message, "error");
     }
     await security.refresh();
   };
+  if (investigating) {
+    return h("button", { class: "btn small", type: "button", onclick: () => act("investigate") }, "Review in T3 Code");
+  }
   if (item.status === "clean") {
     return confirmButton({ label: "Approve as sgiath", question: `Approve #${item.number} at ${item.head.slice(0, 10)} on GitHub?`,
       confirm: "Submit approval", cancel: "Cancel", danger: false, onConfirm: () => act("approve") });
@@ -44,10 +48,13 @@ function entry(item, detail) {
       " · ", h("code", { title: item.head }, sha)),
     metaLine([reasons[item.reason] ?? "independent review required", h("strong", { class: "hi" }, state[item.status]),
       !external && externalLink(github, "GitHub ↗"),
-      thread && externalLink(thread, "T3 thread ↗")]),
+      !external && thread && externalLink(thread, "T3 thread ↗")]),
     detail && item.summary ? h("p", { class: "security-summary" }, item.summary) : null,
     item.error ? h("p", { class: "accent" }, item.error) : null,
-    external ? externalLink(github, "review on GitHub ↗", "low") :
+    external ? h("div", { class: "actions" },
+      thread ? externalLink(thread, "Open in T3 Code ↗", "btn small") : controls(item),
+      (thread || item.investigation_token || item.pending) && h("span", { class: "caption" }, "read-only"),
+      externalLink(github, "Review on GitHub ↗", "low")) :
       detail ? controls(item) : h("a", { href, class: "low" }, "view review →"));
 }
 
@@ -56,7 +63,7 @@ export const security = {
     const host = h("div");
     this.page = { host, number, head };
     replace(root, sectionHead("01", "security reviews", { tools: number ? h("a", { href: "#/security" }, "all holds") : null }),
-      h("p", { class: "low" }, "Only an independent writer can approve on GitHub. Eligible changes can be reviewed in T3 with Mythos 5.2 high."),
+      h("p", { class: "low" }, "Mythos 5.2 investigates the selected revision in T3. Read-only investigations leave approval to an independent writer on GitHub."),
       host);
     await this.refresh();
   },

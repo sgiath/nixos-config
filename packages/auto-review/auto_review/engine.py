@@ -19,7 +19,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from . import bundle
-from .forge.base import ApprovalRevokeFailed, ForgeError
+from .forge.base import ApprovalRevokeFailed, ForgeError, IncompleteSearch
 from .models import Change, Selection
 from .launch import Launcher
 from .publish import Publisher
@@ -35,6 +35,7 @@ STALL = timedelta(minutes=10)
 UNKNOWN_RESET = timedelta(minutes=30)
 IDENTITY_TTL = timedelta(hours=1)
 DISCOVERY_EVERY = timedelta(minutes=10)
+FALLBACK_BATCH = 10
 UNPINNED_SETTLE_GRACE = timedelta(seconds=120)
 CONTINUE = "Continue where you left off. The usage limit that stopped this review has reset."
 
@@ -64,6 +65,7 @@ class Engine:
         self._waiting: list[dict] = []
         self._discovered: list[dict] = []
         self._discovered_at: datetime | None = None
+        self._fallback_offset = 0
         self._settle_warned: set[int] = set()
         self._linked: set[str] = set()  # threads this process attached their MR/PR to
         self._revoke_notified: set[tuple[str, int]] = set()
@@ -391,25 +393,33 @@ class Engine:
 
     def _discover(self, settings: dict) -> None:
         waiting = []
-        for repo_id, repo in settings["repos"].items():
+        repos = settings["repos"]
+        shared = [key for key, repo in repos.items() if repo["enabled"] and repo["forge"] == "github"
+                  and repo["rules"]["review_requested"] and not repo["rules"]["include_authors"]]
+        requests, fallback = self._review_requests(repos, shared)
+        for repo_id, repo in repos.items():
             if not repo["enabled"]:
                 continue
             try:
-                waiting += self._discover_repo(settings, repo_id, repo)
+                authors = repo["rules"]["include_authors"]
+                if repo["forge"] == "github" and not authors and repo_id not in fallback:
+                    numbers = requests.get(repo["path"].casefold(), []) if repo["rules"]["review_requested"] else []
+                else:
+                    numbers = self.forges[repo["forge"]].candidates(repo["path"], self.me(repo["forge"]), authors)
+                if numbers:
+                    waiting += self._discover_repo(settings, repo_id, repo, numbers)
             except (ForgeError, T3Error, OSError) as error:
+                if repo_id in fallback:
+                    fallback.clear()
                 self.last_poll_error = f"{repo_id}: {error}"
                 self.record("warn", f"discovery in {repo_id} failed: {error}")
         self._waiting = waiting
-        now = self.now()
-        if self._discovered_at is None or now - self._discovered_at > DISCOVERY_EVERY:
-            self._discovered_at = now
-            self._discovered = self._discover_unwatched(settings)
 
-    def _discover_repo(self, settings: dict, repo_id: str, repo: dict) -> list[dict]:
+    def _discover_repo(self, settings: dict, repo_id: str, repo: dict, numbers: list[int]) -> list[dict]:
         forge = self.forges[repo["forge"]]
         me = self.me(repo["forge"])
         waiting = []
-        for number in forge.candidates(repo["path"], me, repo["rules"]["include_authors"]):
+        for number in numbers:
             if self.store.has_pending_approval(repo_id, number):
                 continue
             change = forge.change(repo["path"], number, me)
@@ -433,17 +443,38 @@ class Engine:
                     self._supersede(other, f"superseded by @{change.head_sha[:8]}")
         return waiting
 
-    def _discover_unwatched(self, settings: dict) -> list[dict]:
-        watched = set(settings["repos"])
+    def _review_requests(self, repos: dict, shared: list[str]) -> tuple[dict[str, list[int]], set[str]]:
+        now = self.now()
+        refresh = self._discovered_at is None or now - self._discovered_at > DISCOVERY_EVERY
+        watched = {key.casefold() for key in repos}
+        requests = {}
+        fallback = set()
         found = []
-        for name in {repo["forge"] for repo in settings["repos"].values()}:
+        for name in {repo["forge"] for repo in repos.values()}:
+            if not refresh and not (name == "github" and shared):
+                continue
             try:
-                for item in self.forges[name].discovered(self.me(name)):
-                    if f"{item['forge']}:{item['path']}" not in watched:
-                        found.append(item)
-            except ForgeError as error:
-                self.record("warn", f"listing review requests on {name} failed: {error}")
-        return found
+                items = self.forges[name].discovered(self.me(name))
+            except (ForgeError, OSError) as error:
+                message = f"listing review requests on {name} failed: {error}"
+                if name == "github" and shared:
+                    if isinstance(error, IncompleteSearch):
+                        start = self._fallback_offset % len(shared)
+                        fallback = set(shared[start:start + FALLBACK_BATCH])
+                        self._fallback_offset = (start + len(fallback)) % len(shared)
+                        message += f" Checking {len(fallback)} watches directly."
+                    self.last_poll_error = message
+                self.record("warn", message)
+                continue
+            if name == "github":
+                for item in items:
+                    requests.setdefault(item["path"].casefold(), []).append(item["number"])
+            if refresh:
+                found.extend(i for i in items if f"{name}:{i['path']}".casefold() not in watched)
+        if refresh:
+            self._discovered_at = now
+            self._discovered = found
+        return requests, fallback
 
     def _supersede(self, row: dict, reason: str) -> None:
         if row["thread_id"] and row["status"] in ("launching", "running", "limited"):

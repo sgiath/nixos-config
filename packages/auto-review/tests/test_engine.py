@@ -613,7 +613,7 @@ class DedupAndFailureTest(EngineCase):
         # T3 accepted the launch; local reply/thread persistence was lost.
         from auto_review.models import Selection
         first = self.t3.launch(project="project-a", title="Review", message="Brief",
-                               selection=Selection(**self.config["reviewer"]), client_request_id=request_id)
+                               selection=Selection(**self.config["reviewer"]), client_request_id=request_id, read_only=False)
         self.engine.tick()
         self.assertEqual([c["client_request_id"] for c in self.t3.launches], [request_id, request_id])
         self.assertEqual(self.row(review_id)["thread_id"], first["thread_id"])

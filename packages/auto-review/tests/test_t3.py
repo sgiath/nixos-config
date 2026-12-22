@@ -13,7 +13,7 @@ class LaunchIdentityTest(unittest.TestCase):
 
     def launch(self, client):
         return client.launch(project="project-a", title="Review MR 7", message="Review brief",
-                             selection=SELECTION, client_request_id=self.request_id)
+                             selection=SELECTION, client_request_id=self.request_id, read_only=False)
 
     def test_adopts_single_thread_with_exact_instance_tag_suffix(self):
         threads = [
@@ -54,6 +54,8 @@ class LaunchIdentityTest(unittest.TestCase):
             result = self.launch(client)
         self.assertEqual(result, {"thread_id": "new", "run_id": "run-new", "url": "t3-thread://new"})
         [launch] = [c for c in call.call_args_list if c.args[0] == "t3_thread_launch"]
+        self.assertEqual(launch.args[1]["runtimeMode"], "full-access")
+        self.assertEqual(launch.args[1]["interactionMode"], "default")
         self.assertEqual(launch.args[1]["title"], f"Review MR 7 {self.tag}")
         self.assertEqual(launch.args[1]["clientRequestId"], self.request_id)
 
@@ -70,7 +72,7 @@ class LaunchIdentityTest(unittest.TestCase):
         selection = Selection("opencode", "cliproxy/claude-opus-5-5", "high")
         with patch.object(client, "_call", side_effect=lambda tool, args: responses[tool]) as call:
             client.launch(project="project-a", title="Review MR 7", message="Review brief",
-                          selection=selection, client_request_id=self.request_id)
+                          selection=selection, client_request_id=self.request_id, read_only=False)
             catalog = client.catalog()
         [launch] = [c for c in call.call_args_list if c.args[0] == "t3_thread_launch"]
         self.assertEqual(launch.args[1]["modelSelection"]["options"], [{"id": "variant", "value": "high"}])
@@ -90,7 +92,7 @@ class LaunchIdentityTest(unittest.TestCase):
         selection = Selection("antigravity", "gemini-4-neon", "xhigh")
         with patch.object(client, "_call", side_effect=lambda tool, args: responses[tool]) as call:
             client.launch(project="project-a", title="Review MR 7", message="Review brief",
-                          selection=selection, client_request_id=self.request_id)
+                          selection=selection, client_request_id=self.request_id, read_only=False)
             catalog = client.catalog()
         [launch] = [c for c in call.call_args_list if c.args[0] == "t3_thread_launch"]
         self.assertEqual(launch.args[1]["modelSelection"]["options"], [{"id": "thought_level", "value": "xhigh"}])

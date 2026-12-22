@@ -312,11 +312,11 @@ def _handler(app: App):
 
         def _post(self, path: str, query: dict):
             body = self._body()
-            if match := re.fullmatch(r"/api/security/([1-9][0-9]{0,9})/([a-f0-9]{40})", path):
+            if match := re.fullmatch(r"/api/security/([a-zA-Z0-9_][a-zA-Z0-9_.-]*)/([1-9][0-9]{0,9})/([a-f0-9]{40})", path):
                 if self.headers.get_all("Origin") != ["http://" + self.headers["Host"]] or not isinstance(body, dict):
                     return 403, {"error": "same-origin confirmation required"}
                 try:
-                    app.worker.security.enqueue(app.worker, int(match[1]), match[2], body)
+                    app.worker.security.enqueue(app.worker, (match[1], int(match[2]), match[3]), body)
                 except Refused as exc:
                     raise Conflict(str(exc)) from exc
                 return 202, {"accepted": True}

@@ -154,7 +154,8 @@ class Forge:
         return "absent", ""
 
     def discovered(self, me):
-        return []
+        return [dict(forge=self.name, path=path, number=number, title=c.title, url=c.url)
+                for (path, number), c in self.changes.items() if c.review_requested and c.state in ("open", "opened")]
 
 
 class T3:
@@ -171,7 +172,7 @@ class T3:
             return dict(self.launch_results[client_request_id])
         return None
 
-    def launch(self, *, project, title, message, selection, client_request_id):
+    def launch(self, *, project, title, message, selection, client_request_id, read_only):
         self.launches.append(dict(project=project, title=title, message=message,
                                   selection=selection, client_request_id=client_request_id))
         self.journal.append(("launch", client_request_id))

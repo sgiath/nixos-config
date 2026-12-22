@@ -98,7 +98,7 @@
           };
           "github:CrazyEggInc/ce" = {
             checkout = "${dev}/crazyegg/core_v2";
-            t3Project = "d0a53fe2-efca-47c4-82cc-714cd179caf1";
+            t3Project = "b93517b9-48bf-45d6-9e22-cb115a60f90f";
             context = builtins.readFile ./auto-review/ce.md;
           };
         };

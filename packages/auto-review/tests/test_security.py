@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from auto_review.server import App, _handler
+from auto_review.t3 import T3Client
 
 
 class SecurityTest(unittest.TestCase):
@@ -19,7 +20,7 @@ class SecurityTest(unittest.TestCase):
         self.t3 = Mock()
         self.head = "a" * 40
         self.row = {"number": 123, "head": self.head, "hold": 8}
-        self.key = f"/api/security/123/{self.head}"
+        self.key = f"/api/security/ce/123/{self.head}"
         self.engine = Mock()
         self.engine.runs = self.home / "runs"
         self.engine.quiet.return_value = (False, None)
@@ -90,6 +91,64 @@ class SecurityTest(unittest.TestCase):
         self.assertEqual([r["token"] for r in rows], [None, None])
         self.assertEqual(self.request({"action": "approve", "token": local["token"]})[0], 409)
         self.assertFalse(any(c.args[0] == "confirm" for c in self.backend.call_args_list))
+
+    def test_external_hold_launches_only_a_read_only_thread_from_the_configured_project(self):
+        self.enable()
+        self.engine.settings.return_value["repos"]["github:CrazyEggInc/vpc"] = dict(enabled=True, t3_project="home")
+        self.holds.append(dict(self.row, repo="vpc", hold=None, reason="binary"))
+        client = self.engine.t3 = T3Client()
+        link = "t3-thread://v2/env/thread"
+        responses = {"t3_thread_list": {"threads": []}, "orchestrator_capabilities": {"providers": []},
+                     "t3_thread_launch": {"threadId": "thread", "link": link}}
+        call = self.enterContext(patch.object(client, "_call", side_effect=lambda tool, args: responses[tool]))
+        local, external = self.request()[1]
+        self.assertTrue(external.get("investigation_token"))
+        self.assertIsNone(external["token"])
+        call.assert_not_called()
+        action = dict(action="investigate", token=external["investigation_token"])
+        self.assertEqual(self.request(action)[0], 409)
+        self.key = f"/api/security/vpc/123/{self.head}"
+        self.assertEqual(self.request(dict(action="start", token=local["token"]))[0], 409)
+        self.assertEqual(self.request(dict(action="approve", token=action["token"]))[0], 409)
+        self.assertEqual(self.request(action, origin="https://elsewhere.invalid")[0], 403)
+        self.assertEqual(self.request(action)[0], 202)
+        self.assertEqual(self.request(action)[0], 409)
+        self.app.worker._actions()
+        [launch] = [c.args[1] for c in call.call_args_list if c.args[0] == "t3_thread_launch"]
+        self.assertEqual((launch["runtimeMode"], launch["interactionMode"]), ("approval-required", "plan"))
+        self.assertEqual((launch["projectId"], launch["workspaceStrategy"]), ("home", {"type": "root"}))
+        self.assertEqual(launch["modelSelection"]["model"], "claude-mythos-5-2")
+        self.assertIn("CrazyEggInc/vpc", launch["message"])
+        self.assertIn(self.head, launch["message"])
+        self.setup_app()
+        unchanged, result = self.request()[1]
+        self.assertEqual(result["thread"], link)
+        self.assertIsNone(result.get("investigation_token"))
+        self.assertIsNone(result["token"])
+        self.assertEqual(unchanged["status"], "ready")
+        self.assertTrue(all(c.args[0] == "list" for c in self.backend.call_args_list))
+
+    def test_investigation_grants_expire_on_refresh_and_retry_adopts_a_lost_launch(self):
+        self.enable()
+        self.engine.settings.return_value["repos"]["github:CrazyEggInc/ce"]["t3_project"] = "home"
+        external = dict(self.row, repo="ce", hold=None, reason="unsure")
+        self.holds[:] = [external]
+        token = self.request()[1][0].get("investigation_token")
+        self.assertTrue(token)
+        self.holds.clear()
+        self.assertEqual(self.request(), (200, []))
+        self.assertEqual(self.request(dict(action="investigate", token=token))[0], 409)
+        self.holds.append(external)
+        self.t3.launch.side_effect = [TimeoutError(), {"url": "t3-thread://v2/env/returned"}]
+        for _ in range(2):
+            token = self.request()[1][0]["investigation_token"]
+            self.assertEqual(self.request(dict(action="investigate", token=token))[0], 202)
+            self.app.worker._actions()
+            self.setup_app()
+        first, retry = self.t3.launch.call_args_list
+        self.assertEqual(first.kwargs["client_request_id"], retry.kwargs["client_request_id"])
+        self.assertEqual(self.request()[1][0]["thread"], "t3-thread://v2/env/returned")
+        self.assertTrue(all(c.args[0] == "list" for c in self.backend.call_args_list))
 
     def test_slow_list_cannot_restore_an_action_removed_by_a_newer_refresh(self):
         from concurrent.futures import ThreadPoolExecutor

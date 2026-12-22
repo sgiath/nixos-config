@@ -1,6 +1,6 @@
 """T3 through its MCP endpoint.
 
-Review threads run in full-access mode (nobody is there to approve their commands). A bearer from
+Unattended reviews use full access. Read-only investigations use plan mode with approval required. A bearer from
 `t3 auth session issue` is capped at approval-required, and T3 refuses to start, stop or settle a full-access
 thread with it. So the client signs in the way T3's own environment links do: the owner CLI mints a one-time
 pairing code (`t3 auth pairing create`), and the OAuth pairing-code decision exchanges it for a full-access MCP
@@ -45,8 +45,9 @@ class T3(Protocol):
     def find(self, *, project: str, client_request_id: str) -> dict | None:
         """Return {"thread_id", "run_id", "url"} if a thread for `client_request_id` already exists, else None."""
 
-    def launch(self, *, project: str, title: str, message: str, selection: Selection, client_request_id: str) -> dict:
-        """Start a thread at the project's root checkout with this model selection and full access. The same
+    def launch(self, *, project: str, title: str, message: str, selection: Selection, client_request_id: str,
+               read_only: bool) -> dict:
+        """Start a thread at the project's root checkout with this model selection. The same
         `client_request_id` replays the first launch. Returns {"thread_id", "run_id", "url"}."""
 
     def read(self, thread_id: str) -> ThreadState: ...
@@ -91,7 +92,8 @@ class T3Client:
             return {"thread_id": found["threadId"], "run_id": found.get("latestRunId"), "url": found.get("link")}
         return None
 
-    def launch(self, *, project: str, title: str, message: str, selection: Selection, client_request_id: str) -> dict:
+    def launch(self, *, project: str, title: str, message: str, selection: Selection, client_request_id: str,
+               read_only: bool) -> dict:
         """T3 replays a `clientRequestId` only within one bearer session, and the bearer rotates; so the title also
         carries the request id, and a thread already carrying it is adopted instead of starting a second one."""
         if found := self.find(project=project, client_request_id=client_request_id):
@@ -101,7 +103,8 @@ class T3Client:
             "projectId": project,
             "title": f"{title} {tag}",
             "message": message,
-            "runtimeMode": "full-access",
+            "runtimeMode": "approval-required" if read_only else "full-access",
+            "interactionMode": "plan" if read_only else "default",
             "modelSelection": {
                 "instanceId": selection.provider,
                 "model": selection.model,

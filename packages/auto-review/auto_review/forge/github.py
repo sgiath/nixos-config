@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from ..models import Change, Comment, FileDiff, Note, Posted, Thread
 from ..proc import CommandError, concat_pages, run
-from .base import ApprovalStale, ForgeError
+from .base import ApprovalStale, ForgeError, IncompleteSearch
 
 log = logging.getLogger("auto-review")
 HTTP_422 = re.compile(r"\(HTTP 422\)|\bHTTP 422\b")
@@ -173,18 +173,31 @@ class GitHub:
         self._graphql(RESOLVE_MUTATION, thread_id)
 
     def discovered(self, me: str) -> list[dict]:
-        query = quote("is:pr is:open review-requested:@me archived:false")
-        found = self._get(f"search/issues?q={query}&per_page=100")
-        return [
-            {
-                "forge": self.name,
-                "path": item["repository_url"].split("/repos/", 1)[1],
-                "number": item["number"],
-                "title": item["title"],
-                "url": item["html_url"],
-            }
-            for item in found.get("items", [])
-        ]
+        query = quote("is:pr is:open user-review-requested:@me archived:false")
+        requests = {}
+        total = None
+        for page in range(1, 11):
+            result = self._get(f"search/issues?q={query}&sort=created&order=asc&per_page=100&page={page}")
+            if (not isinstance(result, dict) or type(result.get("total_count")) is not int
+                    or result["total_count"] < 0 or type(result.get("incomplete_results")) is not bool
+                    or not isinstance(result.get("items"), list)):
+                raise ForgeError("Invalid GitHub review search response.")
+            if result["incomplete_results"] or result["total_count"] > 1000:
+                raise IncompleteSearch("GitHub review search was incomplete.")
+            if total is not None and total != result["total_count"]:
+                raise IncompleteSearch("GitHub review requests changed during pagination.")
+            total = result["total_count"]
+            for item in result["items"]:
+                request = _review_request(item)
+                key = (request["path"].casefold(), request["number"])
+                if key in requests:
+                    raise IncompleteSearch("Overlapping GitHub review search pages.")
+                requests[key] = request
+            if len(requests) == total:
+                return list(requests.values())
+            if not result["items"] or len(requests) > total:
+                break
+        raise IncompleteSearch("GitHub review search returned inconsistent page counts.")
 
     def _graphql(self, query: str, node_id: str) -> dict:
         try:
@@ -215,6 +228,16 @@ class GitHub:
                 return json.loads(run(["gh", "api", "--method", "POST", path, "--input", handle.name], timeout=60))
             except (CommandError, ValueError) as error:
                 raise ForgeError(f"POST {path}: {error}") from error
+
+
+def _review_request(item: dict) -> dict:
+    if (not isinstance(item, dict) or type(item.get("number")) is not int or item["number"] <= 0
+            or not all(isinstance(item.get(k), str) for k in ("repository_url", "title", "html_url"))):
+        raise ForgeError("Invalid GitHub review request.")
+    path = item["repository_url"].partition("/repos/")[2]
+    if not re.fullmatch(r"[^/]+/[^/]+", path):
+        raise ForgeError("Missing repository in GitHub review search.")
+    return dict(forge="github", path=path, number=item["number"], title=item["title"], url=item["html_url"])
 
 
 def _checks(rollup: list[dict]) -> str:

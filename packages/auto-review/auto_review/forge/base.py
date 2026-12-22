@@ -10,6 +10,10 @@ class ForgeError(Exception):
     pass
 
 
+class IncompleteSearch(ForgeError):
+    """The forge answered but could not list every review request."""
+
+
 class ApprovalStale(ForgeError):
     """The MR/PR moved (closed, new head/base or retargeted) before or while approving; it is not approved."""
 

@@ -9,10 +9,19 @@ It replaces the Spain G2N sprint poller in `~/.agents/local/spain-review/`, whic
 ## Security
 
 With the local security adapter installed, the Security tab shows current revisions ready for independent
-review across repositories. **Review on GitHub** opens the changed files for holds that require manual review.
-For supported revisions, open the review and choose **Start review in T3**. The worker calls the trusted adapter for an eligibility check
-and a fixed brief. The tool-enabled T3 thread runs a restricted review helper. It receives no raw PR text.
-Completed verdicts survive restarts and have no time limit. A new push needs a fresh review.
+review across repositories. Opening the list launches nothing.
+
+For a hold requiring manual approval, **Review in T3 Code** starts a read-only investigation in the watched
+repository's T3 project. It uses Claude Code Mythos 5.2 high in plan mode with approval required. The brief
+identifies the repository, PR number and exact commit. It asks for GitHub reads and a report in the thread,
+including any content the reviewer could not inspect. **Open in T3 Code** returns to the same investigation
+after a refresh or restart. The investigation cannot supply an approval verdict to the app. **Review on GitHub**
+opens the changed files for the independent writer.
+
+For a revision eligible for local approval, open the review and choose **Start review in T3**.
+The worker calls the trusted adapter for an eligibility check and a fixed brief. The tool-enabled T3 thread
+runs a restricted review helper. It receives no raw PR text. Completed verdicts survive restarts and have no
+time limit. A new push needs a fresh review.
 
 **Approve as sgiath** is available only after a clean verdict. Confirm the displayed revision separately.
 The worker rechecks eligibility and the reviewed change before submitting the pinned approval. Pause and quiet
@@ -21,10 +30,14 @@ review settings. The local adapter and its data belong outside the public packag
 
 ## How a review runs
 
-1. **Discover.** Every poll interval, for each enabled watched repo, list the open MRs/PRs that request review from
-   the authenticated user (`glab api user`, `gh api user`), plus open MRs by `include_authors`. Each candidate is
-   checked against the repo's rules (below). A candidate that is not eligible yet (draft, pipeline not green) is
-   shown as *waiting* and checked again next poll; nothing is stored for it.
+1. **Discover.** Each poll finds open MRs and PRs that request review from the authenticated user,
+   plus those by `include_authors`. GitHub watches share a fresh paginated review-request search.
+   It looks for direct user requests. Author-specific watches still use per-repository lists.
+   A failed search is reported and retried on the next poll. When GitHub reports incomplete
+   results or pages disagree, the worker checks up to ten watches directly, rotating each poll.
+   A failed direct lookup stops that batch. GitLab polling continues independently.
+   The worker reads each candidate again before applying the repository's rules. Drafts and changes
+   waiting for checks appear under *waiting* and are checked again on the next poll.
 2. **Claim.** An eligible candidate becomes a review row keyed by
    `(repo, number, head SHA, merge-base SHA, target branch)`. The key is unique in SQLite, so the same diff is never
    reviewed twice, whatever its status (done, failed, cancelled). A new head or a new base is a new key; queued or
@@ -186,6 +199,8 @@ preview. A hidden marker is always appended after the body; the service uses it 
 - `$XDG_STATE_HOME/auto-review/state.db`: reviews, findings, tracked threads, deferred approvals, and the newest
   5000 events (SQLite).
 - `$XDG_STATE_HOME/auto-review/overrides.json`: UI settings.
+- `$XDG_STATE_HOME/auto-review/security/investigations/` stores launch identities and links by repository,
+  PR number and commit, separately from local approval records.
 - `$XDG_STATE_HOME/auto-review/runs/<id>-<attempt>/`: MR evidence, brief, verdict for one attempt; never reused.
 
 Credentials: none of its own. GitLab goes through the `glab` login and GitHub through `gh` with `GH_TOKEN`, which the
