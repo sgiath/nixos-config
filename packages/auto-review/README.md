@@ -8,8 +8,9 @@ It replaces the Spain G2N sprint poller in `~/.agents/local/spain-review/`, whic
 
 ## Security
 
-The security tab lists revisions that need an independent review when the local security adapter is installed.
-Open a revision and choose **Start review in T3**. The worker calls the trusted adapter for an eligibility check
+With the local security adapter installed, the Security tab shows current revisions ready for independent
+review across repositories. **Review on GitHub** opens the changed files for holds that require manual review.
+For supported revisions, open the review and choose **Start review in T3**. The worker calls the trusted adapter for an eligibility check
 and a fixed brief. The tool-enabled T3 thread runs a restricted review helper. It receives no raw PR text.
 Completed verdicts survive restarts and have no time limit. A new push needs a fresh review.
 

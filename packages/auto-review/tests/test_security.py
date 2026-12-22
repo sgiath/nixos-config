@@ -58,7 +58,7 @@ class SecurityTest(unittest.TestCase):
         self.engine.t3 = self.t3
         self.t3.launch.return_value = {"url": "https://app.t3.codes/threads/test/example"}
         self.backend = self.enterContext(patch("auto_review.security.Security.call"))
-        self.holds = [self.row]
+        self.holds = [dict(self.row, repo="ce")]
 
         def call(action, **args):
             if action == "list":
@@ -73,6 +73,53 @@ class SecurityTest(unittest.TestCase):
             self.fail(action)
 
         self.backend.side_effect = call
+
+    def test_github_only_rows_cannot_inherit_a_local_review_or_its_grant(self):
+        self.enable()
+        self.start()
+        (self.folder / "result").write_text(json.dumps(dict(decision="clean", summary="Local verdict")))
+        self.holds.append(dict(self.row, repo="other"))
+        local, other = self.request()[1]
+        self.assertEqual(local["status"], "clean")
+        self.assertIsNone(other["token"])
+        self.assertFalse(other.get("summary"))
+        self.assertFalse(other.get("thread"))
+        self.holds[:] = [dict(self.row, repo="ce", hold=None), dict(self.row, repo="other", hold=None)]
+        status, rows = self.request()
+        self.assertEqual(status, 200)
+        self.assertEqual([r["token"] for r in rows], [None, None])
+        self.assertEqual(self.request({"action": "approve", "token": local["token"]})[0], 409)
+        self.assertFalse(any(c.args[0] == "confirm" for c in self.backend.call_args_list))
+
+    def test_slow_list_cannot_restore_an_action_removed_by_a_newer_refresh(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        self.enable()
+        started = threading.Event()
+        release = threading.Event()
+
+        def fetch(action):
+            self.assertEqual(action, "list")
+            if started.is_set():
+                return []
+            started.set()
+            self.assertTrue(release.wait(3))
+            return self.holds
+
+        self.backend.side_effect = fetch
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            slow = pool.submit(self.request)
+            self.assertTrue(started.wait(2))
+            current = pool.submit(self.request)
+            try:
+                current.result(timeout=0.25)
+            except TimeoutError:
+                pass
+            finally:
+                release.set()
+            self.assertEqual(current.result(timeout=2), (200, []))
+            token = slow.result(timeout=2)[1][0]["token"]
+        self.assertEqual(self.request({"action": "start", "token": token})[0], 409)
 
     def start(self):
         token = self.request()[1][0]["token"]
@@ -110,7 +157,7 @@ class SecurityTest(unittest.TestCase):
         for verdict in ("malicious", "unsure"):
             (self.folder / "result").write_text(json.dumps(dict(decision=verdict, summary="Check")))
             self.assertIsNone(self.request()[1][0]["token"])
-        self.holds[:] = [dict(self.row, head="c"*40, hold=9)]
+        self.holds[:] = [dict(self.row, repo="ce", head="c"*40, hold=9)]
         item = self.request()[1][0]
         self.assertEqual(item["status"], "ready")
         self.assertEqual(self.request({"action":"approve", "token":item["token"]})[0], 409)

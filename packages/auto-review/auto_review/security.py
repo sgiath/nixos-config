@@ -26,6 +26,7 @@ class Security:
         self.results = Path.home() / ".local/state/ce-review/local"
         self.state = engine.runs.parent / "security"
         self.lock = threading.RLock()
+        self.refresh_lock = threading.Lock()
         self.pending = set()
         self.errors = {}
         self.grants = {}
@@ -75,20 +76,29 @@ class Security:
         return run, "running", progress.read_text() if progress.exists() else "Waiting for T3"
 
     def rows(self):
+        with self.refresh_lock:
+            return self._grant_actions(self.call("list"))
+
+    def _grant_actions(self, rows):
         items = []
-        for row in self.call("list"):
-            with self.lock:
+        with self.lock:
+            grants = {}
+            for row in rows:
+                if row["repo"] != "ce" or row["hold"] is None:
+                    items.append(dict(row, status="external", token=None))
+                    continue
                 key = (row["number"], row["head"])
                 run, status, summary = self.read(row)
                 action = {"ready": "start", "failed": "start", "clean": "approve"}.get(status)
                 token = None
                 if action and key not in self.pending:
                     binding = (row["hold"], run.get("ticket"), action)
-                    if key not in self.grants or self.grants[key][0] != binding:
-                        self.grants[key] = (binding, secrets.token_hex(24))
-                    token = self.grants[key][1]
+                    previous = self.grants.get(key)
+                    token = previous[1] if previous and previous[0] == binding else secrets.token_hex(24)
+                    grants[key] = (binding, token)
                 items.append(dict(row, status=status, summary=summary, thread=run.get("thread"),
                                   pending=key in self.pending, error=self.errors.get(key), token=token))
+            self.grants = grants
         return items
 
     def enqueue(self, worker, number, head, body):
