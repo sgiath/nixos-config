@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+import argparse
+import hashlib
+import http.client
+import os
+import re
+import secrets
+import subprocess
+import sys
+import tempfile
+import time
+import unicodedata
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+BUCKET = "sgiath-share"
+PROFILE = "share"
+BASE_URL = "https://share.sgiath.dev"
+CONTENT_TYPE = "text/html; charset=utf-8"
+# Cloudflare injects a script into HTML responses unless Cache-Control includes
+# no-transform, which breaks byte-identical live verification.
+CACHE_CONTROL = "no-store, no-transform"
+# Wrangler's single-object R2 upload limit (300 MiB).
+MAX_UPLOAD_BYTES = 314_572_800
+WRANGLER_TIMEOUT_SECONDS = 120
+HTTP_TIMEOUT_SECONDS = 15
+VERIFY_ATTEMPTS = 3
+
+KEY_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{0,119}\.html$")
+HTML_TAG_RE = re.compile(r"<(?:!doctype\s+html|[a-z][a-z0-9-]*)(?:[\s/>]|$)", re.IGNORECASE)
+
+PASSTHROUGH_ENV = """
+    PATH HOME USER LOGNAME XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME
+    XDG_CONFIG_DIRS XDG_DATA_DIRS XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+    LANG LANGUAGE LC_ALL LC_CTYPE TZ TZDIR SSL_CERT_FILE NIX_SSL_CERT_FILE
+    NODE_EXTRA_CA_CERTS HTTP_PROXY HTTPS_PROXY NO_PROXY http_proxy https_proxy no_proxy
+""".split()
+
+
+class PublishError(RuntimeError):
+    """Expected operational or validation failure."""
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def request(url: str, method: str):
+    req = urllib.request.Request(url, method=method, headers={
+        "Cache-Control": "no-cache", "Accept-Encoding": "identity", "User-Agent": "publish-html/1"
+    })
+    return urllib.request.build_opener(_NoRedirectHandler).open(req, timeout=HTTP_TIMEOUT_SECONDS)
+
+
+def sanitize_slug(raw: str) -> str:
+    ascii_text = unicodedata.normalize("NFKD", raw).encode("ascii", "ignore").decode("ascii")
+    cleaned = re.sub(r"[^a-z0-9]+", "-", ascii_text.lower()).strip("-")
+    return cleaned[:40].rstrip("-")
+
+
+def validate_key(key: str) -> str:
+    if ".." in key or not KEY_RE.fullmatch(key):
+        raise PublishError(
+            f"invalid key {key!r}: use a simple lowercase .html filename "
+            "(matching [a-z0-9][a-z0-9._-]*\\.html, no slashes or '..')"
+        )
+    return key
+
+
+def choose_key(source_arg: str, slug_arg: str | None, key_arg: str | None) -> str:
+    if key_arg is not None:
+        return validate_key(key_arg)
+    if slug_arg is not None:
+        slug = sanitize_slug(slug_arg)
+        if not slug:
+            raise PublishError(f"invalid --slug {slug_arg!r}: must contain an ASCII letter or digit")
+    else:
+        raw_stem = Path(source_arg).stem if source_arg != "-" else "page"
+        slug = sanitize_slug(raw_stem) or "page"
+    return f"{slug}-{secrets.token_hex(6)}.html"
+
+
+def read_source(source: str) -> bytes:
+    if source == "-":
+        payload = sys.stdin.buffer.read(MAX_UPLOAD_BYTES + 1)
+    else:
+        path = Path(source)
+        if not path.is_file():
+            raise PublishError(f"expected a regular HTML file: {source}")
+        with path.open("rb") as stream:
+            payload = stream.read(MAX_UPLOAD_BYTES + 1)
+
+    if not payload:
+        raise PublishError("HTML input is empty")
+    if len(payload) > MAX_UPLOAD_BYTES:
+        raise PublishError(f"HTML input exceeds Wrangler's {MAX_UPLOAD_BYTES} byte upload limit")
+    if not HTML_TAG_RE.search(payload.decode("utf-8")):
+        raise PublishError("input does not appear to contain HTML markup")
+    return payload
+
+
+def ensure_key_absent(url: str) -> None:
+    try:
+        with request(url, "HEAD"):
+            raise PublishError(f"refusing to overwrite {url} without --overwrite")
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            raise PublishError(f"could not check {url}: {exc}") from exc
+
+
+def build_wrangler_env(clean_dir: str) -> dict[str, str]:
+    env = {name: os.environ[name] for name in PASSTHROUGH_ENV if name in os.environ}
+    env.update(
+        {
+            "TMPDIR": clean_dir,
+            "XDG_CACHE_HOME": os.path.join(clean_dir, "xdg-cache"),
+            "WRANGLER_CACHE_DIR": os.path.join(clean_dir, "wrangler-cache"),
+            "WRANGLER_LOG_PATH": os.path.join(clean_dir, "logs"),
+            "WRANGLER_WRITE_LOGS": "false",
+            "WRANGLER_LOG_SANITIZE": "true",
+            "WRANGLER_HIDE_BANNER": "true",
+            "WRANGLER_SEND_METRICS": "false",
+            "WRANGLER_NO_SKILLS_UPDATE_PROMPTS": "true",
+            "CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV": "false",
+            "CLOUDFLARE_INCLUDE_PROCESS_ENV": "false",
+        }
+    )
+    return env
+
+
+def upload_to_r2(key: str, payload: bytes) -> None:
+    with tempfile.TemporaryDirectory(prefix="publish-html-", dir="/tmp") as clean_dir:
+        proc = subprocess.run(
+            [
+                "wrangler", "r2", "object", "put", f"{BUCKET}/{key}",
+                "--profile", PROFILE, "--remote",
+                "--content-type", CONTENT_TYPE, "--cache-control", CACHE_CONTROL, "--pipe",
+            ],
+            input=payload,
+            cwd=clean_dir,
+            env=build_wrangler_env(clean_dir),
+            capture_output=True,
+            timeout=WRANGLER_TIMEOUT_SECONDS,
+        )
+        if proc.returncode:
+            detail = (proc.stderr or proc.stdout).decode(errors="replace").strip()[:2000]
+            raise PublishError(f"wrangler upload failed (exit {proc.returncode}): {detail}")
+
+
+def verify_live(url: str, expected: bytes, retry_delay: float) -> None:
+    for attempt in range(VERIFY_ATTEMPTS):
+        try:
+            with request(url, "GET") as resp:
+                if resp.status != 200:
+                    raise PublishError(f"HTTP {resp.status}")
+                if resp.headers.get_content_type() != "text/html":
+                    raise PublishError(f"unexpected Content-Type {resp.headers.get('Content-Type')!r}")
+                if resp.read(len(expected) + 1) != expected:
+                    raise PublishError("live HTML byte mismatch")
+                return
+        except (OSError, http.client.HTTPException, PublishError) as exc:
+            if attempt == VERIFY_ATTEMPTS - 1:
+                raise PublishError(f"uploaded but could not verify {url}: {exc}") from exc
+            time.sleep(retry_delay)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="publish-html",
+        description=(
+            f"Publish one standalone HTML page to {BASE_URL} "
+            f"(R2 bucket {BUCKET}, Wrangler profile {PROFILE})."
+        ),
+    )
+    parser.add_argument(
+        "source",
+        help="Path to a single standalone HTML file, or '-' to read HTML from stdin.",
+    )
+    naming = parser.add_mutually_exclusive_group()
+    naming.add_argument(
+        "--slug",
+        help="Short prefix for the generated unique .html key (default: filename stem or 'page').",
+    )
+    naming.add_argument(
+        "--key",
+        help="Exact lowercase .html key for an intentional named publish or update.",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Allow replacing an existing page at --key (requires --key).",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None, *, base_url: str = BASE_URL, verify_retry_delay: float = 1.0) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        if args.overwrite and args.key is None:
+            raise PublishError("--overwrite requires --key")
+        payload = read_source(args.source)
+        key = choose_key(args.source, args.slug, args.key)
+        url = f"{base_url.rstrip('/')}/{key}"
+        if args.key is not None and not args.overwrite:
+            ensure_key_absent(url)
+        upload_to_r2(key, payload)
+        verify_live(url, payload, verify_retry_delay)
+    except (PublishError, OSError, UnicodeDecodeError, subprocess.TimeoutExpired, http.client.HTTPException) as exc:
+        print(f"publish-html: {exc}", file=sys.stderr)
+        return 1
+
+    print(f"Verified {len(payload)} bytes, sha256={hashlib.sha256(payload).hexdigest()[:12]}", file=sys.stderr)
+    print(url)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

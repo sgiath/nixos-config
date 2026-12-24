@@ -41,6 +41,7 @@
 
       # tools
       pkgs.llm-agents.qmd
+      pkgs.wrangler
 
       # Hermes
       pkgs.llm-agents.hermes-agent
