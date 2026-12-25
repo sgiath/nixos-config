@@ -9,6 +9,19 @@ let
   # every CrazyEgg machine and shares one hub repository on Vesta; bin/sync
   # merges the hub into the checkout and pushes local commits.
   homeRepo = "${config.home.homeDirectory}/develop/crazyegg/home";
+  coreRepo = "${config.home.homeDirectory}/develop/crazyegg/core_v2";
+
+  warmCore = pkgs.writeShellApplication {
+    name = "crazyegg-warm-core";
+    runtimeInputs = [
+      config.programs.direnv.package
+      pkgs.coreutils
+      pkgs.git
+      pkgs.openssh
+      pkgs.util-linux
+    ];
+    text = builtins.readFile ./warm-core.sh;
+  };
 in
 {
   config = lib.mkIf config.sgiath.work.crazyegg.enable {
@@ -77,6 +90,37 @@ in
       Timer = {
         OnBootSec = "1min";
         OnUnitActiveSec = "2min";
+      };
+      Install.WantedBy = [ "timers.target" ];
+    };
+
+    # `wt` seeds a new worktree's deps and _build from the primary checkout, so
+    # an unbuilt one makes every worktree compile core_v2 from nothing.
+    systemd.user.services.crazyegg-warm-core = lib.mkIf config.sgiath.work.crazyegg.warmCore.enable {
+      Unit = {
+        Description = "Update and build the primary core_v2 checkout";
+        ConditionPathExists = "${coreRepo}/.git";
+      };
+      Service = {
+        Type = "oneshot";
+        ExecStart = "${lib.getExe warmCore} ${coreRepo} foundation app_web admin_web auth ai worker";
+        # devenv and nix come from the profile, as in an agent's shell.
+        Environment = [
+          "PATH=${config.home.profileDirectory}/bin:/run/current-system/sw/bin"
+          "SSH_AUTH_SOCK=%t/gnupg/S.gpg-agent.ssh"
+        ];
+        Nice = 19;
+        IOSchedulingClass = "idle";
+        TimeoutStartSec = "3h";
+      };
+    };
+    systemd.user.timers.crazyegg-warm-core = lib.mkIf config.sgiath.work.crazyegg.warmCore.enable {
+      Unit.Description = "Build the primary core_v2 checkout before the morning triage";
+      Timer = {
+        # Triage starts creating worktrees at 06:30 UTC.
+        OnCalendar = "*-*-* 04:30:00 UTC";
+        # Ceres is often off overnight; build after its next start instead.
+        Persistent = true;
       };
       Install.WantedBy = [ "timers.target" ];
     };

@@ -39,6 +39,7 @@
   sgiath.work.crazyegg = {
     enable = true;
     warp.enable = true;
+    warmCore.enable = true;
   };
 
   sgiath.desktop = {
