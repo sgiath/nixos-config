@@ -23,11 +23,11 @@
 
     services.nginx = {
       enable = true;
+      prependConfig = "worker_rlimit_nofile 65536;";
       eventsConfig = ''
         multi_accept on;
         worker_connections 2048;
       '';
-      resolver.addresses = [ "1.1.1.1:53" ];
 
       clientMaxBodySize = "2048M";
       enableQuicBPF = true;
