@@ -62,9 +62,9 @@ FORMAT PrettyCompact
 3. **Filter out epoch-0 timestamps.** `grok` (and a few early `codex` rows) store `1970-01-01 00:00:00` in `agents.commands` when the source lacked a timestamp. Include `ts >= '2025-01-01'` in date-range and time-series queries.
 4. **Watch for non-execution text matches in `agents.commands`.** Substring or regex matches on `command` also hit heredocs, `rg`/`grep`, and inline scripts writing docs. Exclude or inspect those when counting real invocations of a CLI tool.
 5. **Check freshness before falling back to local stores.**
-   - Host shippers (`agent-archive.timer`) run hourly (`:00` + up to 10 m jitter); `agents.{requests,tool_calls,commands}` refresh hourly at `:30`. Check `SELECT view, last_success_time, next_refresh_time FROM system.view_refreshes`.
+   - Host shippers (`agent-archive.timer`) run hourly (`:00` + up to 10 m jitter); `agents.{requests,tool_calls,commands}` refresh every six hours (00:30, 06:30, 12:30, 18:30 UTC). Check `SELECT view, last_success_time, next_refresh_time FROM system.view_refreshes`.
    - `otel.*` and `agents.cliproxy_requests` are near-real-time.
-   - Only read local stores directly (e.g. `~/.t3/userdata/statev2.sqlite` read-only via `sqlite3.connect('file:...?mode=ro', uri=True)`) when you need activity from the last ~90 minutes or T3-only projections (thread titles, parent/subagent lineage, `scheduled_tasks`) not yet normalized into `agents.*`.
+   - Only read local stores directly (e.g. `~/.t3/userdata/statev2.sqlite` read-only via `sqlite3.connect('file:...?mode=ro', uri=True)`) when you need activity since the last refresh (up to ~7 hours) or T3-only projections (thread titles, parent/subagent lineage, `scheduled_tasks`) not yet normalized into `agents.*`.
 
 ## Common Patterns
 
