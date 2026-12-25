@@ -191,6 +191,16 @@ in
       home.packages = [ cli ];
       home.sessionVariables.T3CODE_TRUSTED_NETWORKS = trustedNetworks;
 
+      # T3 starts each agent in its own transient t3code-<provider>-<id>.scope, outside
+      # the service below and without limits. Cap each one so a runaway command
+      # is killed inside its agent instead of taking down the desktop.
+      xdg.configFile."systemd/user/t3code-.scope.d/50-limits.conf".text = ''
+        [Scope]
+        MemoryMax=50%
+        MemorySwapMax=8G
+        TasksMax=8192
+      '';
+
       systemd.user.services.t3code = {
         Unit = {
           Description = "T3 Code server";

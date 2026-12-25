@@ -107,7 +107,9 @@ repo when system behavior is unclear or software needs to be added.
 - Never use Codegraph on Elixir (including mixed-language repos): use `rg` and read source directly.
 - Shell is zsh: unquoted `$VAR` does not word-split and unmatched globs abort. Use arrays (`files=(a.ex b.ex); mix credo
   $files`) or `${=VAR}`, and quote globs (`--include='*.ex'`). Never use `${(f)...}` (stops on a permission prompt even
-  with full access): list paths in one command and pass them literally in the next.
+  with full access): list paths in one command and pass them literally in the next. Never glob a path below a
+  wildcard in the Nix store (`/nix/store/*/bin/x`): zsh grows by about 1 GB/s until the machine runs out of memory. Use
+  `nix-locate --minimal --whole-name --at-root /bin/x`.
 - Creating T3 threads or scheduled tasks: set reasoning effort high, runtime full access, and an explicit
   `workspaceStrategy` on the repo's actual default branch (check it; not every repo uses `main`), then read back to
   confirm. Scheduled tasks start a fresh thread per run (`bindToCurrentThread=false`) unless asked otherwise and store a
