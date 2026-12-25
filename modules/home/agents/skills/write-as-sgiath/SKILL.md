@@ -53,6 +53,14 @@ the ask and the main point in a ten-second skim.
   to one line, such as “the new tests fail without the fix; CI is green”.
   Renames, FIXMEs, and follow-ups stay in the linked text unless they are the
   question.
+- A chat message or comment has at most 80 words, 120 when it covers several PRs or questions, links not counted.
+  Count the finished text with `wc -w` and cut until it fits. This limit does not apply to PR descriptions,
+  documents and emails.
+- For several linked PRs, write one line each: the link, what changes for customers, and only what the reader has to
+  decide or order, such as a product change or a PR that must merge first. Root cause, metrics, test results, CI and
+  review status stay in the PR. Leave out what was checked and found quiet.
+- An answer has the decision, the one fact that decides it, and the alternative. Other measurements and rejected
+  options stay in the notes.
 - One idea per paragraph, at most three sentences. Split a sentence that chains
   more than two causes. A mechanism with more than three steps becomes a
   numbered list, or is cut to its cause and effect with the steps left in the

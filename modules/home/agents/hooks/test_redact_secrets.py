@@ -1,0 +1,170 @@
+import importlib.util
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+HOOK = Path(__file__).with_name("redact-secrets.py")
+spec = importlib.util.spec_from_file_location("redact_secrets", HOOK)
+hook = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(hook)
+
+
+def run(event):
+    out = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps(event), capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)["hookSpecificOutput"] if out.stdout else None
+
+
+KEY_LINES = ["-----BEGIN PRIVATE KEY-----", "MIIEvQIBADANBgkqhkiG9w0BAQEF", "MzEfYyjiAoGBAPq7Xw2Lk9", "qIzFYw==", "-----END PRIVATE KEY-----"]
+
+
+class RedactTests(unittest.TestCase):
+    def test_credentials_are_hidden(self):
+        for text, secret in (
+            ("CORE_DB_prod_PASSWORD=aB3dE6gH9jK2mN5p", "aB3dE6gH9jK2mN5p"),
+            ('export LINEAR_API_KEY="lin_api_' + "a1B2" * 6 + '"', "a1B2a1B2"),
+            ("url=https://probe:s3cr3t-Pw@db.internal:8443/x", "s3cr3t-Pw"),
+            ("GET /ws?account=1&ce_jwt=eyJhbGciOiJI.eyJpc3MiOiJK.abcDEF123&v=2", "abcDEF123"),
+            ("https://s3/7.zip?X-Amz-Expires=900&X-Amz-Signature=9f2c71ab44d0e8b3", "9f2c71ab44d0e8b3"),
+            ('name  = "GITHUB_TOKEN"\n      value = "ghp_' + "Zz9" * 12 + '"', "Zz9Zz9"),
+            ("- name: DB_PASSWORD\n  value: kP4sVx8QzL1w", "kP4sVx8QzL1w"),
+            ('{\\"access_token\\":\\"qW3eR5tY7uI9oP1a\\"}', "qW3eR5tY7uI9oP1a"),
+            ("    14\t- name: DB_PASSWORD\n    15\t  value: kP4sVx8QzL1w", "kP4sVx8QzL1w"),
+            ("a.yaml-14-- name: DB_PASSWORD\na.yaml:15:  value: kP4sVx8QzL1w", "kP4sVx8QzL1w"),
+            ("- name: RELEASE_COOKIE\n  value: xK7mQ2vT9bN4cR8w", "xK7mQ2vT9bN4cR8w"),
+            ("Authorization: Bearer q7Wm2xKp9Lr4Tz8Vb3Nc6Yh1", "q7Wm2xKp9Lr4Tz8Vb3Nc6Yh1"),
+            ("MYSQL_PWD=aB3dE6gH9jK2", "aB3dE6gH9jK2"),
+            ("DB_PASS=aB3dE6gH9jK2", "aB3dE6gH9jK2"),
+            ("ENCRYPTION_KEY=aB3dE6gH9jK2mN5p", "aB3dE6gH9jK2mN5p"),
+            ("STRIPE=sk_live_" + "aB3d" * 6, "aB3daB3d"),
+            ("X-Api-Key: aB3dE6gH9jK2mN5p", "aB3dE6gH9jK2mN5p"),
+            ("DB_PASSWORD=k3v9x2m7q4w8z1n5", "k3v9x2m7q4w8z1n5"),
+            ('%{"password" => "q7Wm2xKp9Lr4"}', "q7Wm2xKp9Lr4"),
+            ("redis://:q7Wm2xKp9Lr4@cache.internal", "q7Wm2xKp9Lr4"),
+            ("SHORTCUT_API_TOKEN=3f2048a3-77db-458a-82e4-b2bf57abe402", "77db-458a"),
+            ("API_SECRET=/ab/E6gH9jK2mN5pQ8rT1v", "E6gH9jK2mN5pQ8rT1v"),
+            ("-----BEGIN RSA PRIVATE KEY-----\nMIIE\nabc\n-----END RSA PRIVATE KEY-----", "MIIE"),
+        ):
+            with self.subTest(text=text[:40]):
+                self.assertNotIn(secret, hook.redact(text))
+
+    def test_private_keys_are_hidden_in_every_output_form(self):
+        for name, text in (
+            ("plain", "\n".join(KEY_LINES)),
+            ("grep -n", "\n".join(f"{n}:{line}" for n, line in enumerate(KEY_LINES, 1))),
+            ("grep -r", "\n".join(f"keys/k.pem:{n}:{line}" for n, line in enumerate(KEY_LINES, 1))),
+            ("grep -A", "\n".join(f"keys/k.pem-{line}" for line in KEY_LINES)),
+            ("path with a hyphen", "\n".join(f"home-manager/my keys/k.pem:{n}:{line}" for n, line in enumerate(KEY_LINES, 1))),
+            ("indented", "\n".join(f"{n}:    {line}" for n, line in enumerate(KEY_LINES, 1))),
+            ("removed lines", "\n".join(f"-    {line}" for line in KEY_LINES)),
+            ("json in json", json.dumps(json.dumps({"private_key": "\n".join(KEY_LINES)}))),
+        ):
+            with self.subTest(form=name):
+                hidden = hook.redact(text)
+                self.assertNotIn("MIIEvQIB", hidden)
+                self.assertNotIn("MzEfYyji", hidden)
+                self.assertNotIn("qIzFYw", hidden)
+
+    def test_uuid_tokens_are_hidden_by_their_name(self):
+        for text in ("- name: SHORTCUT_API_TOKEN\n  value: %s", 'name  = "API_KEY"\n  value = "%s"', "Authorization: Bearer %s",
+                     "SHORTCUT_API_TOKEN_PROD=%s", "redis://:%s@cache.internal"):
+            with self.subTest(text=text):
+                self.assertNotIn("77db", hook.redact(text % "3f2048a3-77db-458a-82e4-b2bf57abe402"))
+
+    def test_code_and_facts_stay_readable(self):
+        for text in (
+            'password = params["password"]',
+            "token: Foundation.Accounts.Token2",
+            "def verify(token, key), do: Token.verify(token, max_age: 86400)",
+            "secret_id: 3f2048a3-77db-458a-82e4-b2bf57abe402",
+            'String.contains?(text, "-----BEGIN PRIVATE KEY-----") and valid?(text)',
+            "secret = sha256Hex(payload)",
+            'proxyPass = "http://127.0.0.1:3000Ab1"',
+            'trusted-key = "0x70F9C7DE34CB3BC8Ab"',
+            "After-deploy read PASS: v12Abcdefg",
+            "npm_config_nodedir=/nix/store/abc123Def-node",
+            '"apiKeyHelper": "/nix/store/fmdjigvz77Nb-with-api-keys/bin/x"',
+            "token_id: 3f2048a3-77db-458a-82e4-b2bf57abe402",
+            "PWD=/home/user/develop/acme/core_v2_checkout",
+            "MASTER_KEY_FILE=/etc/app/keys/master1.key",
+            "- name: SECRET_ID\n  value: 3f2048a3-77db-458a-82e4-b2bf57abe402",
+            "api_key_id: 3f2048a3-77db-458a-82e4-b2bf57abe402",
+            "input_tokens: 184223, max_tokens=8000",
+            "API_KEY=$CLIPROXY_API_KEY",
+            "https://github.com/acme/app/pull/12?w=1&page=2",
+            "SMTP_PORT=587 tls",
+            "commit 9f2c71ab44d0e8b35a6c4d0e8b35a6c9f2c71ab4",
+            "X-Amz-Expires=900 error_code: AccessDenied",
+            "- name: APP_SECRET_ARN\n  value: arn:aws:secretsmanager:us-east-1:123456789012:secret:app-AbC123",
+            "confirm at https://app.test/?confirmationToken=#{token}&token=${encoded1A}",
+            "HostKeyAlgorithms sk-ssh-ed25519-cert-v01@openssh.com,sk-ecdsa-sha2-nistp256@openssh.com",
+            "rg output for api_token =\n./lib/worker/client42.ex:118:",
+            "postgres://postgres:postgres@localhost:5432/core_test",
+            'cookie: "analytics_consent_v2=1"',
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(hook.redact(text), text)
+
+
+class HookTests(unittest.TestCase):
+    def test_output_keeps_its_shape(self):
+        response = {"stdout": "DB_PASSWORD=aB3dE6gH9jK2mN5p\nPORT=5432", "stderr": "", "interrupted": False, "isImage": False}
+        out = run({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": response})
+        self.assertEqual(out["updatedToolOutput"], {**response, "stdout": f"DB_PASSWORD={hook.PLACEHOLDER}\nPORT=5432"})
+
+    def test_clean_output_is_left_alone(self):
+        self.assertIsNone(run({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": {"stdout": "ok"}}))
+
+    def test_a_failing_read_of_a_credential_file_still_gets_redacted(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            (Path(temporary) / "infra").mkdir()
+            (Path(temporary) / "infra/build.tf").write_text('token = "ghp_' + "Zz9" * 12 + '"\n')
+            (Path(temporary) / "infra/plain.tf").write_text('image = "standard:6.0"\n')
+
+            def rewritten(command):
+                out = run({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": temporary,
+                           "tool_input": {"command": command, "description": "d"}})
+                return out and out["updatedInput"]
+
+            changed = rewritten("cd infra && cat build.tf; ls missing")
+            self.assertEqual(changed["description"], "d")
+            result = subprocess.run(["bash", "-c", changed["command"]], cwd=temporary, capture_output=True, text=True)
+            self.assertEqual((result.returncode, result.stdout.splitlines()[-1]), (0, "[exit code 2]"))
+            for command in ("cd infra && cat build.tf; exit 3", "cd infra\ncat build.tf <<'X'\nbody\nX\nfalse"):
+                for shell in ("bash", "zsh"):
+                    if shutil.which(shell):
+                        result = subprocess.run([shell, "-c", rewritten(command)["command"]], cwd=temporary, capture_output=True, text=True)
+                        self.assertEqual((shell, result.returncode), (shell, 0))
+                        self.assertRegex(result.stdout, r"\[exit code \d\]\n\Z")
+            for command in ("env | sort", "cd infra\nenv", "cat infra/*.tf; false", "cd infra; cat *; false"):
+                self.assertIsNotNone(rewritten(command), command)
+            self.assertIsNone(run({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": temporary,
+                                   "tool_input": {"command": "cat infra/build.tf", "run_in_background": True}}))
+            (Path(temporary) / "[id]").mkdir()
+            (Path(temporary) / "[id]/build.tf").write_text((Path(temporary) / "infra/build.tf").read_text())
+            self.assertIsNotNone(run({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": f"{temporary}/[id]",
+                                      "tool_input": {"command": "cat *; false"}}))
+            (Path(temporary) / "locked").write_text("x")
+            (Path(temporary) / "locked").chmod(0)
+            self.assertIsNotNone(rewritten("cat locked"))
+            self.assertIsNone(rewritten("cat infra/plain.tf; ls missing"))
+
+    def test_the_placeholder_cannot_be_written_back(self):
+        out = run({"hook_event_name": "PreToolUse", "tool_name": "Write",
+                   "tool_input": {"file_path": "/x/.env", "content": f"DB_PASSWORD={hook.PLACEHOLDER}"}})
+        self.assertEqual(out["permissionDecision"], "deny")
+        self.assertIsNone(run({"hook_event_name": "PreToolUse", "tool_name": "Grep", "tool_input": {"pattern": hook.PLACEHOLDER}}))
+
+    def test_hostile_output_is_fast(self):
+        start = time.monotonic()
+        hook.redact("eyJaaaaaaaa-" * 80_000)
+        hook.redact("password_" * 100_000)
+        self.assertLess(time.monotonic() - start, 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

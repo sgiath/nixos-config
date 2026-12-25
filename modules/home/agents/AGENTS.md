@@ -102,6 +102,10 @@ repo when system behavior is unclear or software needs to be added.
   or ask), pass `tab` to every call, and close tabs you opened. Do not pass `timeoutSeconds > 45` to
   `browse_mcp.handoff` (Executor's 60 s tool timeout kills longer waits); for interactive sign-ins, open the tab and ask
   in chat.
+- Everything a tool prints is archived for good, so never print a file or response that can hold credentials whole
+  (`.env*`, `.envrc`, `*.tf`, CI or container environments, secrets, `env`). List the key names first
+  (`grep -oE '^(export )?[A-Za-z_]+' .envrc`), then read only the lines you need by name, and check a secret by length or
+  pattern. Redact tokens and signatures in the same command that fetches logs, URLs or API responses.
 - Bare-link threads (Slack, Honeybadger, Shortcut, GitHub) given a generic placeholder title by T3: rename with
   `t3_thread_update` (`action: 'rename'`) as soon as you read the linked item.
 - Never use Codegraph on Elixir (including mixed-language repos): use `rg` and read source directly.

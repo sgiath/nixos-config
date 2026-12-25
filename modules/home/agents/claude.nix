@@ -44,6 +44,19 @@ let
       }
     ];
   };
+  # Hides credentials in tool output before the model and the session file get them.
+  redactSecrets = [
+    {
+      matcher = "*";
+      hooks = [
+        {
+          type = "command";
+          command = "${lib.getExe pkgs.python3} -I ${./hooks/redact-secrets.py}";
+          timeout = 10;
+        }
+      ];
+    }
+  ];
 in
 {
   config = lib.mkIf config.sgiath.agents.enable {
@@ -60,6 +73,10 @@ in
         attribution = {
           commit = "";
           pr = "";
+        };
+        hooks = {
+          PreToolUse = redactSecrets;
+          PostToolUse = redactSecrets;
         };
         # Without cleanupPeriodDays Claude deletes transcripts after 30 days.
         cleanupPeriodDays = 36500;
