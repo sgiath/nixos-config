@@ -1,7 +1,7 @@
 {
   "uid": "agent-usage",
   "title": "Agent usage",
-  "description": "Requests, tokens and activity across every harness and host (agents.requests, rebuilt hourly at :30).",
+  "description": "Requests, tokens and activity across every harness and host (agents.requests, rebuilt every 6 h at :30).",
   "tags": [
     "agents"
   ],

@@ -1,4 +1,4 @@
--- Analysis tables, rebuilt every hour from archive.raw through the per-tool
+-- Analysis tables, rebuilt every six hours from archive.raw through the per-tool
 -- views, half an hour after the shippers start. Token columns are disjoint:
 -- uncached input, cache reads, cache writes, output (reasoning is part of
 -- output). NULL means the tool does not record the value.
@@ -28,7 +28,7 @@ ENGINE = MergeTree
 ORDER BY (tool, ts);
 
 CREATE MATERIALIZED VIEW agents.requests_refresh
-REFRESH EVERY 1 HOUR OFFSET 30 MINUTE TO agents.requests AS
+REFRESH EVERY 6 HOUR OFFSET 30 MINUTE TO agents.requests AS
 SELECT * FROM agents.claude_requests
 UNION ALL SELECT * FROM agents.codex_requests
 UNION ALL SELECT * FROM agents.pi_requests
@@ -58,7 +58,7 @@ ENGINE = MergeTree
 ORDER BY (tool, ts);
 
 CREATE MATERIALIZED VIEW agents.tool_calls_refresh
-REFRESH EVERY 1 HOUR OFFSET 30 MINUTE TO agents.tool_calls AS
+REFRESH EVERY 6 HOUR OFFSET 30 MINUTE TO agents.tool_calls AS
 SELECT * FROM agents.claude_tool_calls
 UNION ALL SELECT * FROM agents.codex_tool_calls
 UNION ALL SELECT * FROM agents.pi_tool_calls
@@ -87,7 +87,7 @@ ENGINE = MergeTree
 ORDER BY (tool, ts);
 
 CREATE MATERIALIZED VIEW agents.commands_refresh
-REFRESH EVERY 1 HOUR OFFSET 30 MINUTE DEPENDS ON agents.tool_calls_refresh TO agents.commands AS
+REFRESH EVERY 6 HOUR OFFSET 30 MINUTE DEPENDS ON agents.tool_calls_refresh TO agents.commands AS
 SELECT
     tool,
     host,

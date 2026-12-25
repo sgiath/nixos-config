@@ -117,7 +117,7 @@ Why it is built this way is in
   content, nothing from other services.
 - **Analysis tables.** Database `agents` (`requests`, `tool_calls`, `commands`,
   `sessions`, `tool_timing`, `opencode_recovered_sessions`) is rebuilt from
-  `archive.raw` and `otel` every hour, and recreated when its SQL in
+  `archive.raw` and `otel` every six hours, and recreated when its SQL in
   `modules/nixos/services/agent-archive/` changes.
 - **Backups.** A daily Parquet file per ingest month of `archive.raw` in
   `/var/backup/agent-archive` on Vesta's root disk. Restore one with
