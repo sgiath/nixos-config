@@ -43,6 +43,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 SLICE_FILE = re.compile(r"^(\d{2,3})-([a-z0-9-]+)\.md$")
@@ -97,27 +98,43 @@ def repo_slug(root):
     return match.groups()
 
 
+PR_FIELDS = "number url state headRefName headRefOid updatedAt mergedAt mergeCommit { oid } isDraft"
+
+
 def pull_requests(repo, branches):
+    """Pull requests of every slice branch in one request: a request per branch made a tick wait on each in turn."""
+    if not branches:
+        return []
+    owner, name = repo.split("/")
+    lookups = "\n".join(
+        f"b{index}: pullRequests(headRefName: {json.dumps(branch)}, first: 100, "
+        f"orderBy: {{field: CREATED_AT, direction: DESC}}) {{ pageInfo {{ hasNextPage }} nodes {{ {PR_FIELDS} }} }}"
+        for index, branch in enumerate(sorted(branches))
+    )
+    query = f"query($owner: String!, $name: String!) {{ repository(owner: $owner, name: $name) {{\n{lookups}\n}} }}"
+    result = subprocess.run(
+        ["gh", "api", "graphql", "-f", f"owner={owner}", "-f", f"name={name}", "-f", f"query={query}"],
+        capture_output=True, text=True,
+    )
+    if result.returncode != 0:
+        fail(f"pull request lookup in {repo} failed: {result.stderr.strip()}")
     prs = []
-    for branch in sorted(branches):
-        result = run([
-            "gh", "pr", "list", "--repo", repo, "--state", "all", "--limit", "200", "--head", branch,
-            "--json", "number,url,state,headRefName,headRefOid,updatedAt,mergedAt,mergeCommit,isDraft",
-        ])
-        for pr in json.loads(result.stdout):
-            if pr["headRefName"] == branch:
-                prs.append({
-                    "repo": repo,
-                    "number": pr["number"],
-                    "url": pr["url"],
-                    "branch": branch,
-                    "state": pr["state"].lower(),
-                    "draft": pr["isDraft"],
-                    "merged_at": pr["mergedAt"],
-                    "merge_commit": (pr.get("mergeCommit") or {}).get("oid"),
-                    "head": pr["headRefOid"],
-                    "updated_at": pr["updatedAt"],
-                })
+    for lookup in json.loads(result.stdout)["data"]["repository"].values():
+        if lookup["pageInfo"]["hasNextPage"]:
+            fail(f"a slice branch in {repo} has more than 100 pull requests")
+        for pr in lookup["nodes"]:
+            prs.append({
+                "repo": repo,
+                "number": pr["number"],
+                "url": pr["url"],
+                "branch": pr["headRefName"],
+                "state": pr["state"].lower(),
+                "draft": pr["isDraft"],
+                "merged_at": pr["mergedAt"],
+                "merge_commit": (pr["mergeCommit"] or {}).get("oid"),
+                "head": pr["headRefOid"],
+                "updated_at": pr["updatedAt"],
+            })
     return prs
 
 
@@ -309,11 +326,15 @@ def main():
     branches = {item["branch"] for item in slices.values() if item["branch"]}
     if len(branches) != sum(bool(item["branch"]) for item in slices.values()):
         fail("slice branches must be distinct")
-    for repo in repos:
-        for pr in pull_requests(repo, branches):
-            for item in slices.values():
-                if pr["branch"] == item["branch"]:
-                    item["prs"].append(pr)
+    # GitHub and the T3 CLI (about 3 s) do not depend on each other, so wait for them together.
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        worker_lookup = pool.submit(worker_threads, plan_root, topic)
+        found = [pr for prs in pool.map(lambda repo: pull_requests(repo, branches), repos) for pr in prs]
+        workers = worker_lookup.result()
+    for pr in found:
+        for item in slices.values():
+            if pr["branch"] == item["branch"]:
+                item["prs"].append(pr)
 
     local_branches = set(
         run(
@@ -336,7 +357,6 @@ def main():
                 return False
         return True
 
-    workers = worker_threads(plan_root, topic)
     for item in slices.values():
         item["workers"] = None if workers is None else workers.get(item["id"], [])
 

@@ -11,6 +11,7 @@ import contextlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import runpy
 import shlex
@@ -60,6 +61,7 @@ class RepositoryRoutingTest(unittest.TestCase):
         self.git_branch_roots = []
         self.t3_projects = []
         self.forge_repos = []
+        self.more_pages = False
         self.main = runpy.run_path(str(SCRIPT))["main"]
 
     def plan(self, root, *, declared=False):
@@ -89,18 +91,25 @@ class RepositoryRoutingTest(unittest.TestCase):
             root = Path(kwargs["cwd"]).resolve()
             self.git_branch_roots.append(root)
             return subprocess.CompletedProcess(args, 0, ACTIVE_BRANCH + "\n" if root == self.code else "", "")
-        if isinstance(args, list) and args[:3] == ["gh", "pr", "list"]:
-            repo = args[args.index("--repo") + 1]
-            branch = args[args.index("--head") + 1]
-            self.forge_repos.append(repo)
-            prs = [{
+        if isinstance(args, list) and args[:3] == ["gh", "api", "graphql"]:
+            fields = dict(item.split("=", 1) for item in args[4::2])
+            self.forge_repos.append(f"{fields['owner']}/{fields['name']}")
+            aliases = re.findall(r'(\w+): pullRequests\(headRefName: ("[^"]*")', fields["query"])
+            merged = {
                 "number": 2, "url": "https://github.com/CrazyEggInc/ce/pull/2",
                 "state": "MERGED", "headRefName": DEPLOY_BRANCH,
                 "headRefOid": "a" * 40, "updatedAt": "2026-11-12T00:00:00Z",
                 "mergedAt": "2026-11-12T00:00:00Z", "mergeCommit": {"oid": "b" * 40},
                 "isDraft": False,
-            }] if repo == "CrazyEggInc/ce" and branch == DEPLOY_BRANCH else []
-            return subprocess.CompletedProcess(args, 0, json.dumps(prs), "")
+            }
+            repository = {
+                alias: {
+                    "pageInfo": {"hasNextPage": self.more_pages},
+                    "nodes": [merged] if json.loads(branch) == DEPLOY_BRANCH else [],
+                }
+                for alias, branch in aliases
+            }
+            return subprocess.CompletedProcess(args, 0, json.dumps({"data": {"repository": repository}}), "")
         if isinstance(args, list) and args[:3] == ["t3", "thread", "list"]:
             self.t3_projects.append(Path(args[args.index("--project") + 1]))
             return subprocess.CompletedProcess(args, 0, "[]", "")
@@ -171,6 +180,18 @@ class RepositoryRoutingTest(unittest.TestCase):
             self.assertEqual(stdout, "")
         with self.subTest(contract="no forge requests"):
             self.assertEqual(self.forge_repos, [])
+
+    def test_one_forge_request_covers_every_slice_of_a_repository(self):
+        code, _, stderr = self.invoke(self.plan(self.home, declared=True))
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(self.forge_repos, ["CrazyEggInc/ce"])
+
+    def test_truncated_pull_request_list_is_an_error(self):
+        self.more_pages = True
+        code, stdout, stderr = self.invoke(self.plan(self.home, declared=True))
+        self.assertEqual(code, 2)
+        self.assertIn("more than 100 pull requests", stderr)
+        self.assertEqual(stdout, "")
 
     def test_plan_inside_code_repository_keeps_existing_behavior(self):
         self.assert_code_routing(self.plan(self.code))
