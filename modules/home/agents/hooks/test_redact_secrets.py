@@ -1,6 +1,8 @@
 import importlib.util
 import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -14,9 +16,14 @@ hook = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(hook)
 
 
+def answer(event, *arguments):
+    out = subprocess.run([sys.executable, "-I", str(HOOK), *arguments], input=json.dumps(event), capture_output=True, text=True, check=True)
+    return json.loads(out.stdout) if out.stdout else None
+
+
 def run(event):
-    out = subprocess.run([sys.executable, "-I", str(HOOK)], input=json.dumps(event), capture_output=True, text=True, check=True)
-    return json.loads(out.stdout)["hookSpecificOutput"] if out.stdout else None
+    out = answer(event)
+    return out and out["hookSpecificOutput"]
 
 
 KEY_LINES = ["-----BEGIN PRIVATE KEY-----", "MIIEvQIBADANBgkqhkiG9w0BAQEF", "MzEfYyjiAoGBAPq7Xw2Lk9", "qIzFYw==", "-----END PRIVATE KEY-----"]
@@ -164,6 +171,82 @@ class HookTests(unittest.TestCase):
         hook.redact("eyJaaaaaaaa-" * 80_000)
         hook.redact("password_" * 100_000)
         self.assertLess(time.monotonic() - start, 3)
+
+
+class CodexTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.folder = Path(temporary.name)
+        (self.folder / ".env").write_text("PORT=4000\nAPI_TOKEN=aB3dE6gH9jK2mN5p\n")
+        (self.folder / "plain.txt").write_text("PORT=4000\n")
+
+    def rewritten(self, command):
+        out = answer({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": str(self.folder),
+                      "tool_input": {"command": command}}, "codex")
+        return out and out["hookSpecificOutput"]
+
+    def test_a_command_that_reads_credentials_is_filtered_and_keeps_its_exit_code(self):
+        for shell in filter(shutil.which, ("bash", "zsh")):
+            for command, code in (("cat .env; ls missing 2>/dev/null", 2), ("cat .env # note", 0), ("cat .env >&2; exit 7", 7),
+                                  ("cat - .env <<'X'\nbody\nX\nfalse", 1)):
+                with self.subTest(shell=shell, command=command):
+                    out = self.rewritten(command)
+                    self.assertEqual((out["permissionDecision"], list(out["updatedInput"])), ("allow", ["command"]))
+                    result = subprocess.run([shell, "-c", out["updatedInput"]["command"]], cwd=self.folder, capture_output=True, text=True)
+                    self.assertEqual(result.returncode, code)
+                    self.assertIn(f"PORT=4000\nAPI_TOKEN={hook.PLACEHOLDER}\n", result.stdout)
+                    self.assertNotIn("aB3dE6", result.stdout + result.stderr)
+
+    def test_other_commands_are_left_alone(self):
+        self.assertIsNone(self.rewritten("cat plain.txt; ls missing"))
+
+    def test_a_command_that_cannot_be_checked_in_full_is_filtered(self):
+        (self.folder / "long.log").write_text("line\n" * 250_000 + "API_TOKEN=aB3dE6gH9jK2mN5p\n")
+        self.assertIsNotNone(self.rewritten("tail -1 long.log"))
+        self.assertIsNotNone(self.rewritten("cat " + " ".join(f"missing{n}" for n in range(100)) + " .env"))
+        for n in range(40):
+            (self.folder / f"code{n}.ex").write_text("token = fetch(key, secret)\n" * 30_000)
+        start = time.monotonic()
+        self.assertIsNotNone(self.rewritten("cat *.ex"))
+        self.assertLess(time.monotonic() - start, 5)
+
+    def test_a_running_command_shows_its_output_before_it_ends(self):
+        command = self.rewritten("cat .env; printf 'ready\\n'; sleep 20")["updatedInput"]["command"]
+        with subprocess.Popen(["bash", "-c", command], cwd=self.folder, stdout=subprocess.PIPE, text=True, start_new_session=True) as process:
+            start = time.monotonic()
+            lines = [process.stdout.readline() for _ in range(3)]
+            elapsed = time.monotonic() - start
+            os.killpg(process.pid, signal.SIGKILL)
+        self.assertEqual(lines, ["PORT=4000\n", f"API_TOKEN={hook.PLACEHOLDER}\n", "ready\n"])
+        self.assertLess(elapsed, 5)
+
+    def test_a_credential_written_in_pieces_is_hidden(self):
+        command = self.rewritten("cat .env; printf 'DB_PASSWORD='; sleep 1; echo kP4sVx8QzL1w; for l in '-----BEGIN PRIVATE KEY-----' "
+                                 "MIIEvQIBADANBgkqhkiG9w0BAQEF '-----END PRIVATE KEY-----'; do echo \"$l\"; sleep 1; done")
+        result = subprocess.run(["bash", "-c", command["updatedInput"]["command"]], cwd=self.folder, capture_output=True, text=True)
+        self.assertNotRegex(result.stdout, "kP4sVx8|MIIEvQIB")
+        self.assertIn("DB_PASSWORD=", result.stdout)
+
+    def test_bytes_that_are_not_text_pass_through(self):
+        result = subprocess.run([sys.executable, "-I", str(HOOK), "filter"], input=b"\xff\x00\xfe API_TOKEN=aB3dE6gH9jK2mN5p", capture_output=True)
+        self.assertEqual(result.stdout, b"\xff\x00\xfe API_TOKEN=" + hook.PLACEHOLDER.encode())
+
+    def test_credentials_from_other_tools_are_kept_from_the_model(self):
+        for name, response in (("mcp__executor__execute", {"content": [{"type": "text", "text": "PORT=1\nAPI_TOKEN=aB3dE6gH9jK2mN5p"}]}),
+                               ("Bash", "PORT=1\nAPI_TOKEN=aB3dE6gH9jK2mN5p")):
+            with self.subTest(tool=name):
+                out = answer({"hook_event_name": "PostToolUse", "tool_name": name, "tool_input": {}, "tool_response": response}, "codex")
+                self.assertEqual(out["decision"], "block")
+                self.assertIn(f"PORT=1\nAPI_TOKEN={hook.PLACEHOLDER}", out["reason"])
+                self.assertIn("do not repeat it", out["reason"])
+                self.assertNotIn("aB3dE6", json.dumps(out))
+                self.assertIsNone(answer({"hook_event_name": "PostToolUse", "tool_name": name, "tool_input": {}, "tool_response": "ok"}, "codex"))
+
+    def test_the_placeholder_cannot_be_written_back(self):
+        out = answer({"hook_event_name": "PreToolUse", "tool_name": "apply_patch", "cwd": str(self.folder),
+                      "tool_input": {"command": f"*** Begin Patch\n+API_TOKEN={hook.PLACEHOLDER}"}}, "codex")
+        self.assertEqual(out["hookSpecificOutput"]["permissionDecision"], "deny")
 
 
 if __name__ == "__main__":

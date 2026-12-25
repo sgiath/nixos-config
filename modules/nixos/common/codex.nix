@@ -10,6 +10,21 @@ let
   # The local collector on :4318 is the HM otel-agent service
   # (modules/home/agents/archive.nix).
   agents = config.home-manager.users.sgiath.sgiath.agents;
+  # Hides credentials in tool output from the model and, for shell commands
+  # that read them, from the session file. Codex runs hooks of this layer
+  # without asking for trust.
+  redactSecrets = [
+    {
+      matcher = "*";
+      hooks = [
+        {
+          type = "command";
+          command = "${lib.getExe pkgs.python3} -I ${../../home/agents/hooks/redact-secrets.py} codex";
+          timeout = 10;
+        }
+      ];
+    }
+  ];
 in
 {
   config = lib.mkIf (config.sgiath.enable && agents.enable) {
@@ -26,6 +41,10 @@ in
         trace_exporter = "none";
         metrics_exporter = "none";
         log_sse_deltas = false;
+      };
+      hooks = {
+        PreToolUse = redactSecrets;
+        PostToolUse = redactSecrets;
       };
     };
   };
