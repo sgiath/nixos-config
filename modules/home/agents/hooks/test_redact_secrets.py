@@ -9,6 +9,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HOOK = Path(__file__).with_name("redact-secrets.py")
 spec = importlib.util.spec_from_file_location("redact_secrets", HOOK)
@@ -229,6 +230,35 @@ class CodexTests(unittest.TestCase):
         self.assertEqual(len(result.stdout), 60_000_000)
         self.assertLess(time.monotonic() - start, 15)
 
+    def test_fast_output_is_passed_on_in_small_parts(self):
+        with subprocess.Popen([sys.executable, "-I", str(HOOK), "run", "bash", "yes 0123456789012345678901234567890123456789 | head -c 150000000"],
+                              stdout=subprocess.PIPE) as process:
+            start = time.monotonic()
+            process.stdout.read(1)
+            self.assertLess(time.monotonic() - start, 5)
+            self.assertEqual(sum(len(part) for part in iter(lambda: process.stdout.read(1 << 20), b"")), 150_000_000 - 1)
+
+    def test_problems_of_the_filter_are_reported_in_one_line(self):
+        missing = subprocess.run([sys.executable, "-I", str(HOOK), "run", "", "echo hi"], env={"PATH": "/nonexistent"}, capture_output=True, text=True)
+        self.assertEqual((missing.returncode, len(missing.stdout.splitlines()), missing.stderr), (127, 1, ""))
+        closed = subprocess.run(["bash", "-c", '"$0" -I "$1" run bash "seq 1 300000" | head -1', sys.executable, str(HOOK)],
+                                capture_output=True, text=True)
+        self.assertEqual((closed.stdout, closed.stderr), ("1\n", ""))
+
+    def test_an_alarm_during_the_cleanup_counts_as_out_of_time(self):
+        real = hook.signal.setitimer
+
+        def late(which, seconds):
+            if seconds == 0 and not late.fired:
+                late.fired = True
+                raise hook.OutOfTime
+            return real(which, seconds)
+
+        late.fired = False
+        with mock.patch.object(hook.signal, "setitimer", late):
+            self.assertTrue(hook.reads_credentials("ls", str(self.folder)))
+        real(hook.signal.ITIMER_REAL, 0)
+
     def test_a_search_that_takes_too_long_is_filtered(self):
         for n in range(60):
             for m in range(60):
@@ -263,7 +293,7 @@ class CodexTests(unittest.TestCase):
         self.assertLess(elapsed, 5)
 
     def test_a_credential_written_in_pieces_is_hidden(self):
-        command = self.rewritten("cat .env; printf 'DB_PASSWORD='; sleep 1; echo kP4sVx8QzL1w; printf -- '- name: DB_PASSWORD\\n'; "
+        command = self.rewritten("cat .env; printf 'DB_PASSWORD='; sleep 1; echo kP4sVx8QzL1w; printf -- '- name: DB_PASSWORD\\n\\n'; "
                                  "sleep 1; printf '  value: kP4sVx8QzL1w\\n'; for l in '-----BEGIN PRIVATE KEY-----' "
                                  "MIIEvQIBADANBgkqhkiG9w0BAQEF '-----END PRIVATE KEY-----'; do echo \"$l\"; sleep 1; done")
         result = subprocess.run(["bash", "-c", command["updatedInput"]["command"]], cwd=self.folder, capture_output=True, text=True)

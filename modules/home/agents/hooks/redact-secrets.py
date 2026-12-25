@@ -106,11 +106,12 @@ def reads_credentials(command, cwd):
     signal.signal(signal.SIGALRM, stop)
     signal.setitimer(signal.ITIMER_REAL, 1)
     try:
-        return names_credentials(command, cwd)
-    except OutOfTime:
+        try:
+            return names_credentials(command, cwd)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+    except OutOfTime:  # also when the alarm goes off just before it is cancelled
         return True
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
 
 
 def names_credentials(command, cwd):
@@ -198,7 +199,7 @@ def filter_output(source, over, flushed):
         if b"\n" in data:
             lines = len(held) + data.rfind(b"\n") + 1
         held += data
-        if data and time.monotonic() - (ended or since) < 1:
+        if data and time.monotonic() - (ended or since) < 1 and (ended or len(held) < 1 << 22):
             continue
         everything = ended or (waiting and not data)
         size = len(held) if everything else lines
@@ -206,7 +207,7 @@ def filter_output(source, over, flushed):
             key = held.rfind(b"-----BEGIN ", 0, size)
             if key >= 0 and held.find(b"-----END ", key, size) < 0 and size - key < 20_000:
                 size = key  # wait for the rest of a private key
-            last = held.rfind(b"\n", 0, max(size - 1, 0)) + 1
+            last = held.rfind(b"\n", 0, len(held[:size].rstrip())) + 1
             if size - last < 1000 and NAME_LINE.search(held[last:size].decode(errors="replace")):
                 size = last
         text = memoryview(redact(held[:size].decode(errors="surrogateescape")).encode(errors="surrogateescape"))
@@ -232,11 +233,17 @@ def run(shell, command):
         for descriptor in (output, running, done):
             os.close(descriptor)
         signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C is for the command, whose last output must still get through
-        filter_output(source, over, flushed)
-        os._exit(0)
+        try:
+            filter_output(source, over, flushed)
+        finally:  # without a traceback when nobody reads the output any more
+            os._exit(0)
     for descriptor in (source, over, flushed):
         os.close(descriptor)
-    child = subprocess.Popen([shell or "bash", "-c", command], stdout=output, stderr=output)
+    try:
+        child = subprocess.Popen([shell or "bash", "-c", command], stdout=output, stderr=output)
+    except OSError as error:  # no such shell, or the quoted command is too long
+        print(f"redact-secrets: the command did not run: {error}")
+        return 127
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     os.close(output)
     code = child.wait()
