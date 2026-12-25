@@ -156,7 +156,11 @@ def before_call(event, codex):
         return None
     if reads_credentials(command, event.get("cwd") or os.getcwd()):
         if codex:
-            return {"permissionDecision": "allow", "updatedInput": {"command": FILTERED + shlex.quote(command)}}
+            filtered = FILTERED + shlex.quote(command)
+            if len(filtered.encode(errors="replace")) >= 131_072:  # Linux's limit for one argument
+                return {"permissionDecision": "deny", "permissionDecisionReason": "The command names a file with credentials and is "
+                        "too long to have its output filtered. Put it in a script file and run that."}
+            return {"permissionDecision": "allow", "updatedInput": {"command": filtered}}
         return {"updatedInput": {**call, "command": EXIT_REPORT + command}}
     return None
 
@@ -207,8 +211,9 @@ def filter_output(source, over, flushed):
             key = held.rfind(b"-----BEGIN ", 0, size)
             if key >= 0 and held.find(b"-----END ", key, size) < 0 and size - key < 20_000:
                 size = key  # wait for the rest of a private key
-            last = held.rfind(b"\n", 0, len(held[:size].rstrip())) + 1
-            if size - last < 1000 and NAME_LINE.search(held[last:size].decode(errors="replace")):
+            end = len(held[:size].rstrip())
+            last = held.rfind(b"\n", 0, end) + 1
+            if end - last < 1000 and NAME_LINE.search(held[last:end].decode(errors="replace")):
                 size = last
         text = memoryview(redact(held[:size].decode(errors="surrogateescape")).encode(errors="surrogateescape"))
         while text:
@@ -235,13 +240,14 @@ def run(shell, command):
         signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C is for the command, whose last output must still get through
         try:
             filter_output(source, over, flushed)
-        finally:  # without a traceback when nobody reads the output any more
-            os._exit(0)
+        except BrokenPipeError:  # nobody reads the output any more
+            pass
+        os._exit(0)
     for descriptor in (source, over, flushed):
         os.close(descriptor)
     try:
         child = subprocess.Popen([shell or "bash", "-c", command], stdout=output, stderr=output)
-    except OSError as error:  # no such shell, or the quoted command is too long
+    except OSError as error:  # no such shell
         print(f"redact-secrets: the command did not run: {error}")
         return 127
     signal.signal(signal.SIGINT, signal.SIG_IGN)

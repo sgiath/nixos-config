@@ -245,6 +245,15 @@ class CodexTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual((closed.stdout, closed.stderr), ("1\n", ""))
 
+    def test_a_failure_of_the_filter_is_not_hidden(self):
+        result = subprocess.run(["bash", "-c", 'ulimit -v 400000; exec "$0" -I "$1" run bash "head -c 300000000 /dev/zero"', sys.executable, str(HOOK)],
+                                capture_output=True, text=True)
+        self.assertIn("MemoryError", result.stderr)
+
+    def test_a_command_too_long_to_rewrite_is_refused_with_advice(self):
+        out = self.rewritten("cat .env; : " + "'a' " * 30_000)
+        self.assertEqual((out["permissionDecision"], "script file" in out["permissionDecisionReason"]), ("deny", True))
+
     def test_an_alarm_during_the_cleanup_counts_as_out_of_time(self):
         real = hook.signal.setitimer
 
@@ -293,7 +302,7 @@ class CodexTests(unittest.TestCase):
         self.assertLess(elapsed, 5)
 
     def test_a_credential_written_in_pieces_is_hidden(self):
-        command = self.rewritten("cat .env; printf 'DB_PASSWORD='; sleep 1; echo kP4sVx8QzL1w; printf -- '- name: DB_PASSWORD\\n\\n'; "
+        command = self.rewritten("cat .env; printf 'DB_PASSWORD='; sleep 1; echo kP4sVx8QzL1w; printf -- '- name: DB_PASSWORD\\n%1200s\\n'; "
                                  "sleep 1; printf '  value: kP4sVx8QzL1w\\n'; for l in '-----BEGIN PRIVATE KEY-----' "
                                  "MIIEvQIBADANBgkqhkiG9w0BAQEF '-----END PRIVATE KEY-----'; do echo \"$l\"; sleep 1; done")
         result = subprocess.run(["bash", "-c", command["updatedInput"]["command"]], cwd=self.folder, capture_output=True, text=True)
