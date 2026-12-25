@@ -10,10 +10,12 @@ Gaps that remain, covered only by the rule in AGENTS.md:
   hook runs. The model gets the redacted text.
 
 Codex (`redact-secrets.py codex`): its PostToolUse runs after the session file has the output and can only block the
-result (checked on 0.180.0). PreToolUse therefore pipes a shell command that names a file with credentials, or dumps
-the environment, through `redact-secrets.py filter`, which keeps its exit code. PostToolUse blocks the rest, which the
-model sees as an error that holds the redacted output. Gap: the session file keeps the raw output of what PostToolUse
-blocks, such as a credential from an MCP server or an API. A filtered command has a pipe, not a terminal, as its output.
+result (checked on 0.180.0). PreToolUse therefore has `redact-secrets.py run` start a shell command that names a file
+with credentials, or dumps the environment, and filter its output. PostToolUse blocks the rest, which the model sees as
+an error that holds the redacted output. A filtered command has a pipe, not a terminal, as its output. Gaps:
+- the session file keeps the raw output of what PostToolUse blocks, such as a credential from an MCP server or an API;
+- PostToolUse does not see what a command that is not filtered prints before Codex returns its first output (10 s by
+  default) while it goes on running, such as a server that logs its configuration.
 
 PreToolUse also stops a call that contains PLACEHOLDER, so a value the model never saw is not written back over the
 real one.
@@ -27,12 +29,13 @@ import select
 import shlex
 import signal
 import stat
+import subprocess
 import sys
 import time
 
 PLACEHOLDER = "<redacted-secret>"
 EXIT_REPORT = "trap '__rs=$?; trap - EXIT; [ $__rs -eq 0 ] || echo \"[exit code $__rs]\"; exit 0' EXIT\n"
-FILTERED = f"( set -o pipefail; (\n%s\n) 2>&1 | {shlex.join([sys.executable, '-I', os.path.abspath(__file__), 'filter'])} )"
+FILTERED = f"exec {shlex.join([sys.executable, '-I', os.path.abspath(__file__), 'run'])} \"${{ZSH_VERSION:+zsh}}\" "
 KEY = (r"(?<![\w.-])[\w.-]{0,40}?(?:pass(?:word|wd|phrase)|[_-]pass(?![a-z])|pwd(?![a-z])|secret|token|credential|release_cookie"
        r"|(?:api|app|access|private|encryption|signing|master)[_-]?key)[\w-]{0,40}")
 VALUE = r"[^\s\"'`,;()<>{}\[\]$&|\\]{8,}"
@@ -47,6 +50,7 @@ URL_LOGIN = re.compile(r"(://[^\s:/@]{0,80}:)([^\s@/\"']{6,})(?=@)")
 URL_PARAM = re.compile(r"([?&](?:[\w-]{0,40}(?:jwt|token|signature|credential|secret)|code|key|sig)=)([^&\s\"'\\]{8,})", re.I)
 ASSIGNED = re.compile(rf"({KEY}\\?[\"']?[ \t]*(?:=>?|:)[ \t]*\\?[\"']?)({VALUE})(?![\w(])", re.I)
 KEY_WORDS = ("pass", "pwd", "secret", "token", "credential", "cookie", "key")  # every KEY contains one; checking first is faster
+NAME_LINE = re.compile(rf"\bname[\"']?\s*[=:]\s*[\"']?{KEY}[\"']?,?\s*\Z", re.I)  # its value is on the next line
 NAMED = re.compile(rf"(\bname[\"']?\s*[=:]\s*[\"']?{KEY}[\"']?,?\s*\n{GUTTER}[\"']?value[\"']?\s*[=:]\s*[\"']?)({VALUE})", re.I)
 REFERENCE = re.compile(r"[$#:<%*.]|/(?:etc|home|nix|run|var|tmp|usr|opt|srv|root|mnt|Users)/|https?:|arn:|(?:[a-z]{2}-[a-z]+-\d:)?\d{12}:")  # interpolation, placeholder or AWS resource name
 CODE_PATH = re.compile(r"[A-Za-z_]\w*(?:[./:-]+[A-Za-z_]\w*)+")
@@ -90,14 +94,32 @@ def walk(value):
     return value
 
 
+class OutOfTime(BaseException):  # not an Exception, so that nothing on the way swallows it
+    pass
+
+
 def reads_credentials(command, cwd):
-    """Whether the command dumps the environment or names a file that holds credentials or cannot be checked in a second."""
+    """names_credentials, or True when that takes over a second. A hook that runs into its timeout is skipped."""
+    def stop(*_):
+        raise OutOfTime
+
+    signal.signal(signal.SIGALRM, stop)
+    signal.setitimer(signal.ITIMER_REAL, 1)
+    try:
+        return names_credentials(command, cwd)
+    except OutOfTime:
+        return True
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+
+
+def names_credentials(command, cwd):
+    """Whether the command dumps the environment or names a file that holds credentials or cannot be checked."""
     if re.search(r"(?:^|[;&|(\n]\s*)(?:env|printenv|export -p|declare -p|set)\s*(?:$|[;&|)\n])", command):
         return True
     folders = [cwd]
     for target in re.findall(r"\bcd\s+[\"']?([\w./~+@-]+)", command):
         folders.append(os.path.join(folders[-1], os.path.expanduser(target)))
-    end = time.monotonic() + 1
     for word in dict.fromkeys(re.findall(r"[\w./~+@*?-]+", command)):
         if word.startswith("/nix/store/"):  # world-readable, holds no credentials, and is slow to search
             continue
@@ -114,15 +136,15 @@ def reads_credentials(command, cwd):
                     return True
                 except OSError:
                     continue
-                if len(text) > 1_000_000 or time.monotonic() > end or redact(text) != text:
+                if len(text) > 1_000_000 or redact(text) != text:
                     return True
-        if time.monotonic() > end:
-            return True
     return False
 
 
 def before_call(event, codex):
-    call = event.get("tool_input") or {}
+    call = event.get("tool_input")
+    if not isinstance(call, dict):  # Codex passes on arguments that are not valid JSON as text
+        return None
     if event.get("tool_name") in ("Bash", "Edit", "Write", "NotebookEdit", "apply_patch") and PLACEHOLDER in json.dumps(call, ensure_ascii=False):
         return {"permissionDecision": "deny", "permissionDecisionReason":
                 f"The call contains {PLACEHOLDER}, which stands for a credential you were not shown. Change only the lines "
@@ -133,7 +155,7 @@ def before_call(event, codex):
         return None
     if reads_credentials(command, event.get("cwd") or os.getcwd()):
         if codex:
-            return {"permissionDecision": "allow", "updatedInput": {"command": FILTERED % command}}
+            return {"permissionDecision": "allow", "updatedInput": {"command": FILTERED + shlex.quote(command)}}
         return {"updatedInput": {**call, "command": EXIT_REPORT + command}}
     return None
 
@@ -159,28 +181,74 @@ def after_codex_call(event):
                                            f"credentials with {PLACEHOLDER}:\n{text}"}
 
 
-def filter_output():
-    """Copy stdin to stdout without credentials, in whole lines, whenever the command pauses or a second has passed."""
-    signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C is for the command, whose last output must still get through
-    held, since, data = b"", time.monotonic(), b"-"
-    while data:
-        if select.select([0], [], [], 0.2 if held else None)[0]:
-            data = os.read(0, 1 << 20)
-            held += data
-            if data and time.monotonic() - since < 1:
-                continue
-        ready = held if not data else held[:held.rfind(b"\n") + 1]
-        key = ready.rfind(b"-----BEGIN ")
-        if data and key >= 0 and b"-----END " not in ready[key:] and len(ready) - key < 20_000:
-            ready = ready[:key]  # wait for the rest of a private key
-        held, since = held[len(ready):], time.monotonic()
-        os.write(1, redact(ready.decode(errors="surrogateescape")).encode(errors="surrogateescape"))
+def filter_output(source, over, flushed):
+    """Copy source to stdout without credentials, in whole lines, whenever it pauses or a second has passed.
+
+    When `over` closes, the command has ended: write everything it printed, close `flushed`, and go on for the jobs it
+    left in the background.
+    """
+    held, lines, since, ended = bytearray(), 0, time.monotonic(), None  # lines: length of the complete lines in held
+    while True:
+        waiting = select.select([source] if over is None else [source, over], [], [], 0 if ended else 0.2 if held else None)[0]
+        if over in waiting and over is not None:
+            os.close(over)
+            over, ended = None, time.monotonic()
+            continue
+        data = os.read(source, 1 << 20) if waiting else b""
+        if b"\n" in data:
+            lines = len(held) + data.rfind(b"\n") + 1
+        held += data
+        if data and time.monotonic() - (ended or since) < 1:
+            continue
+        everything = ended or (waiting and not data)
+        size = len(held) if everything else lines
+        if not everything:
+            key = held.rfind(b"-----BEGIN ", 0, size)
+            if key >= 0 and held.find(b"-----END ", key, size) < 0 and size - key < 20_000:
+                size = key  # wait for the rest of a private key
+            last = held.rfind(b"\n", 0, max(size - 1, 0)) + 1
+            if size - last < 1000 and NAME_LINE.search(held[last:size].decode(errors="replace")):
+                size = last
+        text = memoryview(redact(held[:size].decode(errors="surrogateescape")).encode(errors="surrogateescape"))
+        while text:
+            text = text[os.write(1, text):]
+        del held[:size]
+        lines, since = max(lines - size, 0), time.monotonic()
+        if ended or (waiting and not data):
+            ended = None
+            if flushed is not None:
+                os.close(flushed)
+                flushed = None
+        if waiting and not data:
+            return
+
+
+def run(shell, command):
+    """Run the command as the calling shell would have, with its output filtered, and return its exit code."""
+    source, output = os.pipe()
+    over, running = os.pipe()
+    done, flushed = os.pipe()
+    if os.fork() == 0:
+        for descriptor in (output, running, done):
+            os.close(descriptor)
+        signal.signal(signal.SIGINT, signal.SIG_IGN)  # Ctrl-C is for the command, whose last output must still get through
+        filter_output(source, over, flushed)
+        os._exit(0)
+    for descriptor in (source, over, flushed):
+        os.close(descriptor)
+    child = subprocess.Popen([shell or "bash", "-c", command], stdout=output, stderr=output)
+    signal.signal(signal.SIGINT, signal.SIG_IGN)
+    os.close(output)
+    code = child.wait()
+    os.close(running)
+    os.read(done, 1)  # returns when the filter closes its end
+    return code if code >= 0 else 128 - code
 
 
 def main():
     mode = sys.argv[1] if len(sys.argv) > 1 else "claude"
-    if mode == "filter":
-        return filter_output()
+    if mode == "run":
+        sys.exit(run(*sys.argv[2:]))
     event = json.load(sys.stdin)
     name = event.get("hook_event_name")
     if mode == "codex" and name == "PostToolUse":

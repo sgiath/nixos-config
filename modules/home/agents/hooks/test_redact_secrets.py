@@ -201,6 +201,47 @@ class CodexTests(unittest.TestCase):
     def test_other_commands_are_left_alone(self):
         self.assertIsNone(self.rewritten("cat plain.txt; ls missing"))
 
+    def test_a_filtered_command_behaves_as_it_does_alone(self):
+        for shell in filter(shutil.which, ("bash", "zsh")):
+            for command in ("cat .env >/dev/null; seq 1 200000 | head -1 && echo after; false | true; echo $?",
+                            "cat .env >/dev/null; kill -TERM $$; echo not-reached", "cat .env >/dev/null; trap 'echo bye' EXIT; exit 3",
+                            "cat .env >/dev/null; cat <<'X'\nit's\n"):
+                with self.subTest(shell=shell, command=command):
+                    alone = subprocess.run([shell, "-c", command], cwd=self.folder, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                    wrapped = subprocess.run([shell, "-c", self.rewritten(command)["updatedInput"]["command"]], cwd=self.folder,
+                                             capture_output=True, text=True)
+                    self.assertEqual((wrapped.returncode, wrapped.stdout.splitlines()[:4]),
+                                     (alone.returncode if alone.returncode >= 0 else 128 - alone.returncode, alone.stdout.splitlines()[:4]))
+
+    def test_a_background_job_does_not_keep_the_command_running(self):
+        command = self.rewritten("cat .env; (sleep 3; echo API_TOKEN=aB3dE6gH9jK2mN5p; echo alive > alive.txt) & printf started")
+        with subprocess.Popen(["bash", "-c", command["updatedInput"]["command"]], cwd=self.folder, stdout=subprocess.PIPE, text=True) as process:
+            start = time.monotonic()
+            self.assertEqual(process.wait(timeout=10), 0)
+            self.assertLess(time.monotonic() - start, 2)
+            output = process.stdout.read()
+        self.assertEqual(output, f"PORT=4000\nAPI_TOKEN={hook.PLACEHOLDER}\nstartedAPI_TOKEN={hook.PLACEHOLDER}\n")
+        self.assertTrue((self.folder / "alive.txt").exists())
+
+    def test_one_long_line_is_fast(self):
+        start = time.monotonic()
+        result = subprocess.run([sys.executable, "-I", str(HOOK), "run", "bash", "head -c 60000000 /dev/zero | tr '\\0' '.'"], capture_output=True)
+        self.assertEqual(len(result.stdout), 60_000_000)
+        self.assertLess(time.monotonic() - start, 15)
+
+    def test_a_search_that_takes_too_long_is_filtered(self):
+        for n in range(60):
+            for m in range(60):
+                (self.folder / f"d{n}/e{m}/f").mkdir(parents=True)
+        for n in range(3):
+            (self.folder / f"loop{n}").symlink_to(self.folder)
+        start = time.monotonic()
+        self.assertIsNotNone(self.rewritten("ls -d */*/*/*/*/*/*/; cat .env"))
+        self.assertLess(time.monotonic() - start, 4)
+
+    def test_arguments_that_are_not_an_object_are_accepted(self):
+        self.assertIsNone(answer({"hook_event_name": "PreToolUse", "tool_name": "mcp__x__y", "tool_input": "text"}, "codex"))
+
     def test_a_command_that_cannot_be_checked_in_full_is_filtered(self):
         (self.folder / "long.log").write_text("line\n" * 250_000 + "API_TOKEN=aB3dE6gH9jK2mN5p\n")
         self.assertIsNotNone(self.rewritten("tail -1 long.log"))
@@ -222,14 +263,16 @@ class CodexTests(unittest.TestCase):
         self.assertLess(elapsed, 5)
 
     def test_a_credential_written_in_pieces_is_hidden(self):
-        command = self.rewritten("cat .env; printf 'DB_PASSWORD='; sleep 1; echo kP4sVx8QzL1w; for l in '-----BEGIN PRIVATE KEY-----' "
+        command = self.rewritten("cat .env; printf 'DB_PASSWORD='; sleep 1; echo kP4sVx8QzL1w; printf -- '- name: DB_PASSWORD\\n'; "
+                                 "sleep 1; printf '  value: kP4sVx8QzL1w\\n'; for l in '-----BEGIN PRIVATE KEY-----' "
                                  "MIIEvQIBADANBgkqhkiG9w0BAQEF '-----END PRIVATE KEY-----'; do echo \"$l\"; sleep 1; done")
         result = subprocess.run(["bash", "-c", command["updatedInput"]["command"]], cwd=self.folder, capture_output=True, text=True)
         self.assertNotRegex(result.stdout, "kP4sVx8|MIIEvQIB")
         self.assertIn("DB_PASSWORD=", result.stdout)
 
     def test_bytes_that_are_not_text_pass_through(self):
-        result = subprocess.run([sys.executable, "-I", str(HOOK), "filter"], input=b"\xff\x00\xfe API_TOKEN=aB3dE6gH9jK2mN5p", capture_output=True)
+        result = subprocess.run([sys.executable, "-I", str(HOOK), "run", "bash", "cat"], input=b"\xff\x00\xfe API_TOKEN=aB3dE6gH9jK2mN5p",
+                                capture_output=True)
         self.assertEqual(result.stdout, b"\xff\x00\xfe API_TOKEN=" + hook.PLACEHOLDER.encode())
 
     def test_credentials_from_other_tools_are_kept_from_the_model(self):
