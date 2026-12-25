@@ -1,8 +1,29 @@
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 {
   config = lib.mkIf (config.sgiath.roles.server.enable && config.services.nostr-rs-relay.enable) {
     services = {
       nostr-rs-relay = {
+        # Rust 1.100 no longer infers () for discarded SQLx 0.6.3 replies.
+        # Remove when the relay builds unpatched (UPSTREAM-WORKAROUNDS.md#nostr-sqlx).
+        package = pkgs.nostr-rs-relay.overrideAttrs (
+          old:
+          lib.optionalAttrs (old.version == "0.10.0") {
+            postPatch = (old.postPatch or "") + ''
+              postgres="$cargoDepsCopy"/source-registry-0/sqlx-core-0.6.3/src/postgres
+              substituteInPlace "$postgres/connection/executor.rs" \
+                --replace-fail 'recv_expect(MessageFormat::ParseComplete)' 'recv_expect::<()>(MessageFormat::ParseComplete)'
+              substituteInPlace "$postgres/copy.rs" \
+                --replace-fail 'recv_expect(MessageFormat::ReadyForQuery)' 'recv_expect::<()>(MessageFormat::ReadyForQuery)' \
+                --replace-fail 'recv_expect(MessageFormat::CommandComplete).await' 'recv_expect::<()>(MessageFormat::CommandComplete).await'
+            '';
+          }
+        );
+
         settings = {
           info = {
             relay_url = "wss://nostr.sgiath.dev/";

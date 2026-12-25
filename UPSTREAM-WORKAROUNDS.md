@@ -131,6 +131,14 @@ Runtime checks in records are required future checks unless the record's
 | --- | --- | --- | --- |
 | [`sctp-module-block`](#sctp-module-block) | security mitigation | required | all |
 | [`llm-agents-codex-aws-lc-openssl-shim`](#llm-agents-codex-aws-lc-openssl-shim) | temporary fix | required | all |
+| [`nix-du-tests`](#nix-du-tests) | compatibility | required | ceres, pallas, vesta, juno1 |
+| [`proton-vpn-metadata`](#proton-vpn-metadata) | compatibility | required | desktop |
+| [`oci-cli-dateutil`](#oci-cli-dateutil) | compatibility | required | vesta |
+| [`hermes-python`](#hermes-python) | compatibility | required | ceres, pallas, vesta, juno1 |
+| [`modal-setuptools`](#modal-setuptools) | compatibility | required | ceres, pallas, vesta, juno1 |
+| [`llama-vulkan-shaderc`](#llama-vulkan-shaderc) | compatibility | required | ceres |
+| [`nostr-sqlx`](#nostr-sqlx) | compatibility | required | vesta |
+| [`devenv-libgit2`](#devenv-libgit2) | compatibility | required | ceres, pallas, vesta, juno1 |
 | [`btc-clients-bisq-libz`](#btc-clients-bisq-libz) | temporary fix | required | desktop |
 | [`hermes-agent-node-patchelf`](#hermes-agent-node-patchelf) | temporary fix | required | vesta |
 | [`cloudflare-warp-taskbar-glib-networking`](#cloudflare-warp-taskbar-glib-networking) | temporary fix | required | desktop |
@@ -168,6 +176,55 @@ Runtime checks in records are required future checks unless the record's
 
 ### Flake inputs, overlays and vendoring
 
+#### `nix-du-tests`
+
+- **Why** — [nix-du 1.2.4](https://github.com/symphorien/nix-du/blob/v1.2.4/tests/common.rs) uses cli_test_dir 0.1.8 to find the program beside the integration test. Cargo 1.100 in `cdaea047` places the test in its own build directory. All 15 integration tests fail to launch the program.
+- **Where** — `overlays/sgiath/default.nix` uses Cargo's `CARGO_BIN_EXE_nix-du` for the test command. The fixtures and assertions are unchanged.
+- **Remove when** — the selected package locates its own executable. Build `nix-du` with its unit and integration tests and rebuild the affected hosts.
+
+#### `proton-vpn-metadata`
+
+- **Why** — [Proton VPN 4.22.0](https://github.com/ProtonVPN/proton-vpn-gtk-app/blob/v4.22.0/setup.py) publishes `proton-vpn-gtk-app`. The Python metadata check in `cdaea047` looks for the nixpkgs name `proton-vpn` and fails.
+- **Where** — `overlays/sgiath/default.nix` sets the derivation's `pname` to match the distribution. The attribute and executable names stay the same.
+- **Remove when** — the upstream package passes its metadata check. Build `proton-vpn` and the desktop hosts and check that `bin/protonvpn-app` is installed.
+
+#### `oci-cli-dateutil`
+
+- **Why** — [OCI CLI 3.99.1](https://github.com/oracle/oci-cli/blob/v3.99.1/setup.py) requires python-dateutil below 3. The runtime dependency check rejects 4.0.0 in `cdaea047`.
+- **Where** — `overlays/sgiath/default.nix` uses [python-dateutil 2.9.0.post0](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/pkgs/development/python-modules/python-dateutil/default.nix) for the CLI, its OCI SDK and Arrow. The Hygiea watchdog uses this CLI on Vesta.
+- **Remove when** — nixpkgs supplies a compatible dateutil. Build Vesta and check `oci --version` and `oci compute instance get --help` without credentials.
+
+#### `hermes-python`
+
+- **Why** — [Hermes Agent 1.1.1](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/pyproject.toml) requires httptools below 0.9. The runtime dependency check rejects 0.9.0 in `cdaea047`. The wheel still declares version 1.0.6, and the nixpkgs metadata check looks for the derivation name `hermes-agent-unwrapped` instead of the distribution name `hermes-agent`.
+- **Where** — `overlays/sgiath/default.nix` supplies [httptools 0.8.0](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/pkgs/development/python-modules/httptools/default.nix) to the llm-agents Hermes package, matches its distribution name and release version, and passes that agent to Hermes Desktop. Vesta's separate gateway package is unaffected.
+- **Remove when** — the selected agent passes its dependency and metadata checks with nixpkgs httptools. Build the affected hosts and check `hermes --version` from the generated profile.
+
+#### `modal-setuptools`
+
+- **Why** — [Modal 1.6.2](https://github.com/modal-labs/modal-client/blob/py/v1.6.2/py/pyproject.toml) requires setuptools 83. The build tools in `cdaea047` propagate 84.2.1 before the declared build system.
+- **Where** — `overlays/sgiath/default.nix` supplies setuptools 83.0.0 and its [matching reproducibility patch](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/pkgs/development/python-modules/setuptools/reproducible-wheel.patch) first in Modal's build inputs. Other packages retain the default setuptools.
+- **Remove when** — nixpkgs meets the declared build requirement. Build `python3Packages.modal`, `llm-agents.hermes-agent` and the affected hosts with dependency checks enabled.
+
+#### `llama-vulkan-shaderc`
+
+- **Why** — [llama.cpp 1.2.0](https://github.com/ggml-org/llama.cpp/blob/v1.2.0/ggml/src/ggml-vulkan/cmake/shaderc/CMakeLists.txt) downloads Shaderc during the Vulkan build. The sandbox blocks that download. The nixpkgs recipe at `cdaea047` supplies the build tool but leaves the download enabled.
+- **Where** — `overlays/sgiath/default.nix` links the Vulkan backend to the nixpkgs Shaderc library via pkg-config. Whisper and llama-server use the same backend.
+- **Remove when** — nixpkgs builds the Vulkan library offline. Rebuild Ceres, check `llama-server --list-devices` and run `whisper-cli` on a short sample with Vulkan enabled.
+
+#### `nostr-sqlx`
+
+- **Why** — [nostr-rs-relay 0.10.0](https://github.com/scsibug/nostr-rs-relay/blob/0.10.0/Cargo.lock) uses SQLx 0.6.3. Rust 1.100 in `cdaea047` infers the never type for five discarded PostgreSQL responses, which fails the decoder trait bound.
+- **Where** — `modules/nixos/services/nostr-rs-relay.nix` specifies the original unit type at those five calls in the relay's private SQLx copy. The call that returns the affected row count keeps its typed result.
+- **Remove when** — the selected relay builds with the default Rust compiler. Build Vesta's configured relay with tests and rebuild Vesta.
+
+#### `devenv-libgit2`
+
+- **Where** — `overlays/sgiath/default.nix` selects the default libgit2 (1.9.7) only for devenv 2.4.0's Nix components.
+- **Why** — [devenv in cdaea047](https://github.com/NixOS/nixpkgs/blob/cdaea047fcab9e534ffff5011e32872ec500665d/pkgs/by-name/de/devenv/package.nix) substitutes Cachix's Nix 2.35 source into [the development Nix component set](https://github.com/NixOS/nixpkgs/blob/cdaea047fcab9e534ffff5011e32872ec500665d/pkgs/tools/package-management/nix/default.nix#L235-L254). That set supplies libgit2 2.0, which lacks `git_status_foreach_ext`. The pinned [master recipe](https://github.com/NixOS/nixpkgs/blob/4b62218817f765e2df429936bfb870c226d7184d/pkgs/by-name/de/devenv/package.nix) has the same mismatch.
+- **Remove when** — unmodified nixpkgs builds devenv with compatible Nix and libgit2 versions. The override stops applying when devenv moves off 2.4.0.
+- **Validate** — build the terminal hosts above without the override and run `devenv version` from the resulting home package set.
+
 #### `llm-agents-codex-aws-lc-openssl-shim`
 
 - **Review (2026-12-21):** `required`. [The selected pin contains 24aca679](https://github.com/numtide/llm-agents.nix/compare/24aca679c9ff0dcd98e223efde63a5323b606c58...0514d242fe44cc40c30fc344e2084b05e8ec04fc) (3,042 ahead, 0 behind). The [Numtide archive](https://cache.numtide.com/ml1y21ji7n96b1dfglrq4rgg3k256f2x.narinfo) matches the unmodified Ceres Codex 0.179.0 derivation `d665pw44…`, output `ml1y21ji…` and published NAR hash. **The build gate passes, but the linkage check fails.** `readelf -d` on that executable shows `libcrypto-awslc.so.1`, `libssl.so.3` and `libcrypto.so.3`. The selected local executable `aqn0s9id…` uses only `libcrypto-awslc.so.1` and `libssl-awslc.so.1` from one AWS-LC path. Keep all three overrides.
@@ -196,12 +253,10 @@ Runtime checks in records are required future checks unless the record's
 
 #### `hermes-agent-node-patchelf`
 
-- **Review (2026-12-21):** `required`. Vesta selects Hermes v1.0.8. Both [a6a70598](https://github.com/NousResearch/hermes-agent/blob/a6a705983d77be85fa50121eb5f7768f4f6c321d/nix/pm-packages.nix#L55-L69) and [live 6a19426f](https://github.com/NousResearch/hermes-agent/blob/6a19426ffc3a79ec280827cba00b6e618fc52d2b/nix/pm-packages.nix#L55-L69) still apply [patchelf #672](https://github.com/NixOS/patchelf/pull/672) without a version check. Root patchelf is still 0.15.2. The evaluated Node 26.15.1 derivation `2xiv565y…` uses that unpatched patchelf `gbz19w5g…` through the override.
-
-- **Where:** `overlays/sgiath/default.nix` (`hermes-agent`: while the selected `patchelf` is older than 0.18, every `pmPackages` artifact's `patchelf` native input is replaced by the selected, unpatched `patchelf`; from 0.18 on the attr is upstream's package unchanged). The earlier node-only patchelf 0.15.5 pin is gone.
-- **Why:** Hermes adds a patch written for patchelf 0.19.2 to every Linux PM artifact. With 0.15.2 four of its six hunks fail and block the Node, Python and other tools. The 0.15 series predates the affected ELF layout regression. The local override uses ordinary patchelf below 0.18.
+- **Review (2026-12-25)** — [Hermes v1.1.1](https://github.com/NousResearch/hermes-agent/blob/4f19896848cf7d09d934ec99c12f1c2e6c7de6ec/nix/pm-packages.nix#L55-L69) still applies #672 unconditionally. The patch fails on patchelf 0.15.2, which predates the regression, and on 0.19.3 in `cdaea047`, which already contains the fix.
+- **Where** — `overlays/sgiath/default.nix` uses the nixpkgs patchelf for Hermes PM artifacts below 0.18 and from 0.19.3 onward. Versions in between retain Hermes' backport.
 - **Upstream:** [NixOS/patchelf #674](https://github.com/NixOS/patchelf/issues/674) describes the interpreter and RPATH problem. [#672](https://github.com/NixOS/patchelf/pull/672) merged as `3e996dbe` and shipped in 0.19.3.
-- **Remove when:** the selected Hermes applies its patchelf patch only to versions that need it (or drops it), or the selected nixpkgs `patchelf` is 0.18+ again. Then remove the whole `hermes-agent` attr and confirm `node --version` from `.#nixosConfigurations.vesta.config.services.hermes-agent.package.hermesNpmLib.nodejs` runs.
+- **Remove when:** the selected Hermes applies its patchelf patch only to versions that need it (or drops it once the selected patchelf includes the fix). Then remove the whole `hermes-agent` attr and confirm `node --version` from `.#nixosConfigurations.vesta.config.services.hermes-agent.package.hermesNpmLib.nodejs` runs.
 - **Validate:** `vesta`; `nix build --no-link .#nixosConfigurations.vesta.config.services.hermes-agent.package` (the TUI build runs npm on the patched node); `node --version` from `hermesNpmLib.nodejs` runs, and `readelf -lW` on its `bin/node` shows `DYNAMIC` inside a RW `LOAD` that no other `LOAD` overlaps. No derivation in the service closure references the #672-patched patchelf. Runtime: `hermes-dashboard` serves the TUI (`HERMES_DASHBOARD_TUI=1`).
 - **Exercised (2026-11-09):** before the change the Vesta build failed in `hcs1ifln…-patchelf-0.15.2.drv` (Hermes' patched patchelf) with 4 of 6 hunks rejected. After the change the service package evaluates to `18blj8mx…-hermes-agent-0.0.0.drv`; its PM artifacts in the closure (`bsfx12fz…-node-26.12.1.drv`, `agr6grr7…-ffmpeg-9.0.1.drv`, `w84xr745…-ripgrep-15.2.0.drv`) take the root `patchelf-0.15.2` (`vqds8qd1…`, no patches) plus `auto-patchelf-hook`, and nothing in the closure references `hcs1ifln…` or the #672 patch. `hermesNpmLib.nodejs` is `r7caqnh0…-nodejs-26-npm-12.drv`. The service package (including its TUI/web builds) and full Vesta toplevel built. The adapter runs `node --version` as `v26.12.1`; ELF64 program-header inspection confirms `DYNAMIC` lies in a writable `LOAD` and the `LOAD` virtual-memory intervals do not overlap. The live dashboard TUI was not started; no activation was requested.
 - **Exercised (2026-10-23):** without the override `hermes-tui` (i9wi8laf) failed with `Segmentation fault (core dumped) npm config set offline true`, and the pinned node segfaulted on `--version`. Patching the pristine tarball by hand with only the patchelf version or order changed: interpreter then RPATH segfaults with 0.18.0-unstable and 0.19.2 and runs with 0.15.2 and patchelf master 3e996dbe; RPATH then interpreter, or either change alone, runs with 0.19.2. With the override node runs `--version`, npm 12.0.2 runs on it, `DYNAMIC` sits in a one-page RW `LOAD` at `0x3ff000` ending where the next `LOAD` starts, the Hermes service package builds (TUI, web, wrapper), `hermes --version` runs on `HERMES_NODE`, and the full Vesta toplevel builds. The pinned uv, ffmpeg and ripgrep run without the override. The dashboard TUI wasn't started on Vesta.
