@@ -56,6 +56,8 @@ Re-fetch immediately before declaring ready; require ALL on the same unchanged h
 
 Use this default only for new `CrazyEggInc` PRs this task created under this policy. Confirm the repository allows auto-merge. Leave pre-existing or reused PRs, other authors' PRs, drafts, WIP and explicit manual or publication-only holds alone. Respect companion order and deployment prerequisites. For stacks, wait for lower layers to merge and verify the final target and diff.
 
+Cite the request, worker brief or recorded decision when handing back a PR on manual hold. Ranking or reporting risk alone creates no hold. Preserve an explicit instruction to stop at merge-ready or seek permission first.
+
 Apply the finish gate to the verified SHA. Only an independent security hold may remain when requesting auto-merge.
 
 - Where required on the default branch, confirm the `CrazyEgg Security Review` from App 6326453 on the current head. Check the latest status and its issuer directly, since the CI summary alone cannot identify a hold. A new commit needs its own result. A base-only advance does not invalidate it.

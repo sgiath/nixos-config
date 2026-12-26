@@ -63,5 +63,6 @@ Publishing rules:
 ## 5. Hand off new CrazyEgg PRs
 
 For a task-owned `CrazyEggInc` PR you just created, record its URL, head, intended base and dependency order in the task context. After publishing evidence, continue through skill://babysit-pr for checks, review feedback and auto-merge. If already babysitting, return to that loop. A requested draft, explicit manual hold, publication-only request, reused PR or metadata edit grants no auto-merge authority. Never enable it at creation.
+Record the instruction or decision that imposes a manual or publication-only hold. Asking to open and rank PRs by benefit or risk still follows the normal readiness and auto-merge process. An instruction to wait for permission before merging is a hold.
 
 Return PR and artifact URLs, verification limits, dependency order and actual merge or wait state. For other repositories publication alone ends here. Deployment requires separate authorization.

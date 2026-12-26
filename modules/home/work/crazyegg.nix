@@ -30,7 +30,12 @@ in
       # repository's bin/boat-task drives it.
       pkgs.sgiath.boat
       pkgs.kubectl
-      (lib.hiPrio (pkgs.python3.withPackages (ps: [ ps.boto3 ])))
+      (lib.hiPrio (
+        pkgs.python3.withPackages (ps: [
+          ps.boto3
+          ps.pyyaml
+        ])
+      ))
     ]
     ++ lib.optionals config.sgiath.roles.desktop.enable [
       pkgs.google-chrome

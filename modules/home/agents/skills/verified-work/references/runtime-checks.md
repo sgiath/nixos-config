@@ -21,6 +21,15 @@ running a disposable `Xvfb` on a live Wayland/Xwayland desktop, pick an explicit
 display number (such as `:99` after checking `/tmp/.X11-unix` and `/tmp/.X*-lock`) rather than
 `:0` or `-displayfd`, which can unlink the host's live `X0` socket on exit.
 
+## Interactive graphics
+
+For changed maps, charts and other interactive graphics, exercise every advertised input, including
+each keyboard direction, pointer and touch where supported. Check the expected result and visible
+focus or selection after each action. At compact portrait and short landscape sizes, verify that
+labels, markers, controls and open tooltips stay inside the visible area without obscuring one
+another. Check edge targets. Inspect rendered screenshots at display size for clipping, contrast
+and path details such as dashes when DOM text and bounding boxes cannot establish what is visible.
+
 ## Brief and run the checks
 
 Give a verifier the agreed Given/When/Then checks without changing their triggers or outcomes,
