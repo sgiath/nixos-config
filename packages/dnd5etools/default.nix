@@ -6,7 +6,7 @@
   p7zip,
 }:
 let
-  version = "2.42.0";
+  version = "2.42.1";
   pname = "5etools";
 
   img = import ./imgHashes.nix;
@@ -32,10 +32,10 @@ buildNpmPackage {
     pname = "5etools-src";
     url = "https://github.com/5etools-mirror-3/5etools-src/releases/download/v${version}/${pname}-v${version}.zip";
     stripRoot = false;
-    hash = "sha256-wzFaYptiv2Vyup156kEHPYC7wwpeYmOxKkmjGlJymgA=";
+    hash = "sha256-Aq5c9/TwKaI0uyMKRZtqpTuPqPH3NbJvPAD5GDHWZc8=";
   };
 
-  npmDepsHash = "sha256-ZOmuJZu+Q3h5czjENRi46YLYpHDoC5NbrRP12vhGgUU=";
+  npmDepsHash = "sha256-dFPnwTCFHLw9KgcdnXdAErqHPnx1lz8RzLUklooZ3VA=";
 
   nativeBuildInputs = [ p7zip ];
 
