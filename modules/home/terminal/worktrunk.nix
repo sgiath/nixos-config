@@ -52,6 +52,10 @@
         step.copy-ignored.exclude = [
           ".direnv/"
           ".devenv/"
+          ".elixir_ls/"
+          ".expert/"
+          "coverage/"
+          "test-results/"
         ];
       };
     };
