@@ -17,6 +17,7 @@ in
       environment = {
         HOME = user.home;
         XDG_RUNTIME_DIR = "/run/user/1000";
+        SSH_AUTH_SOCK = "/run/user/1000/gnupg/S.gpg-agent.ssh";
         ERL_CRASH_DUMP = "/dev/null";
         ROUTER_PROJECT = "${user.home}/develop/crazyegg/home";
         ROUTER_DB = "/var/lib/agent-router/router.db";
