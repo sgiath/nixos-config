@@ -42,6 +42,12 @@ in
   };
 
   # Public half: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICBRFfD529DRzTfnEYxXMP76qDRwacacMxyRZCN/C4Ax
+  sops.secrets.niamh-router = {
+    sopsFile = ../../secrets/vesta.yaml;
+    key = "niamh_router";
+    restartUnits = [ "agent-router.service" ];
+  };
+
   sops.secrets.nebula-sshd-host-key = {
     sopsFile = ../../secrets/vesta.yaml;
     key = "nebula_sshd_host_key";

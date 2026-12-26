@@ -1,5 +1,6 @@
 {
   imports = [
+    ./agent-router.nix
     ./agent-archive.nix
     ./audiobookshelf.nix
     ./browse.nix

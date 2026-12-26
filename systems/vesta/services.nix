@@ -1,5 +1,6 @@
 {
   services = {
+    agent-router.enable = true;
     i2p.enable = true;
 
     audiobookshelf.enable = true;
