@@ -7,7 +7,7 @@ description: "Trigger ONLY when the user says 'own-change', invokes $own-change 
 
 Run ONLY when explicitly invoked (`$own-change`, `/own-change`, or a direct request for `own-change`). Never auto-trigger for generic implementation, bug-fix, commit, or PR requests.
 
-This invocation authorizes creating a task worktree/branch, implementing the change, committing, pushing, publishing PRs via skill://pr, and running skill://babysit-pr until merge-ready. For new task-owned `CrazyEggInc` PRs, continue through the [auto-merge workflow](../babysit-pr/SKILL.md#crazyegg-auto-merge) by default. Other merges require explicit [merge mode](#merge-mode). Never deploy, perform destructive cleanup, make unrelated edits or bypass protections under this authority.
+This invocation authorizes creating a task worktree/branch, implementing the change, committing, pushing, publishing PRs via skill://pr, and running skill://babysit-pr through readiness and rollout. For new task-owned `CrazyEggInc` PRs, follow the [CrazyEgg merge and rollout policy](../babysit-pr/SKILL.md#crazyegg-merge-and-rollout): default auto-merge applies only to strictly non-production PRs (CI, tests, docs, local/dev tooling), production/infrastructure PRs stop at merge-ready for sgiath to merge, and once merged, automatically apply Terraform changes and/or deploy to staging and production (pausing for database migrations and destructive/unexpected Terraform plans). Other merges require explicit [merge mode](#merge-mode). Never deploy outside that authorized CrazyEgg post-merge policy, perform destructive cleanup, make unrelated edits, or bypass protections under this authority.
 
 Assume sgiath is not watching the thread. Decide non-blocking details sensibly and list them in Delivery. To ask sgiath anything, use the harness question tool (`AskUserQuestion` in Claude Code, `request_user_input` in Codex, `ask_question` in Antigravity) with the PR link, blocker, and options (recommendation first); unwatch task PRs before asking. If no question tool is available or returns no answer, leave PRs open and unmerged and lead the final message with the question.
 
@@ -35,8 +35,8 @@ Use skill://verified-work for acceptance gates, runtime checks, handoffs, and bl
 
 - Read skill://conventional-commit and commit all intended task work in coherent commits (never secrets, caches, or unrelated edits).
 - Call skill://pr to publish or update every required PR and companion PR, passing the verified worktree, branch/base, verification evidence, and companion order.
-- Track which PRs this task created under the CrazyEgg policy across wakes. Reusing an existing PR does not enroll it. Before further edits or pushes, follow the babysitter's rules for pausing a pending merge.
-- Run skill://babysit-pr on every task PR and companion through readiness and any authorized auto-merge. In T3, watching and ending the turn is a waiting state; resume from recorded PRs on wakes rather than recreating worktrees or PRs.
+- Track which PRs this task created under the CrazyEgg policy, whether each is strictly non-production or production/infra-affecting, and what post-merge Terraform apply or deploy steps apply across wakes. Reusing an existing PR does not enroll it for auto-merge. Before further edits or pushes, follow the babysitter's rules for pausing a pending merge.
+- Run skill://babysit-pr on every task PR and companion through readiness, eligible auto-merge, and authorized post-merge rollout. In T3, watching (including `until: "merged"` while waiting for sgiath's merge before post-merge deploy/apply) and ending the turn is a waiting state; resume from recorded PRs on wakes rather than recreating worktrees or PRs.
 
 ## WIP on pushback
 
@@ -48,10 +48,10 @@ If a task PR is open and sgiath pushes back in any way (disagrees, asks for chan
 
 ## Merge mode
 
-Explicit merge mode (e.g. `$own-change merge <task>`) additionally authorizes merging the task's other GitHub PRs once skill://babysit-pr's finish gate passes and `--force-with-lease` on the task branch after rebase. Still never authorizes deployment, `--admin`, self-approval, closing PRs, or pushing to the default branch.
+Explicit merge mode (e.g. `$own-change merge <task>`) additionally authorizes merging the task's production/infrastructure or non-CrazyEgg GitHub PRs once skill://babysit-pr's finish gate passes and `--force-with-lease` on the task branch after rebase. Once a `CrazyEggInc` PR merges, continue through skill://babysit-pr's authorized post-merge Terraform apply and staging/production rollout (still pausing for database migrations and destructive/unexpected Terraform plans). Still never authorizes non-CrazyEgg deployment, `--admin`, self-approval, closing PRs, or pushing to the default branch.
 
-Immediately before each merge, fetch and recheck the finish gate on the current head and intended base. Update only for a conflict, a real incompatibility or a rule requiring it. Overlapping paths alone do not require a rebase. Use the repository's normal merge method; wait for merge queues/auto-merge to show merged. Merge companion PRs in order; stop and ask if a deploy is required between merges or a required human approval is missing.
+Immediately before each merge, fetch and recheck the finish gate on the current head and intended base. Update only for a conflict, a real incompatibility or a rule requiring it. Overlapping paths alone do not require a rebase. Use the repository's normal merge method; wait for merge queues/auto-merge to show merged. Merge companion PRs in order; complete any required intermediate deploy when authorized, or stop and ask if a database migration, destructive Terraform plan, non-CrazyEgg deploy, or required human approval is missing.
 
 ## Delivery
 
-Return PR URL(s), worktree/branch, concise change summary, verification/CI result, review status, merge readiness (and merge commit when merged), decisions made, and any blocker needed to resume. Leave worktrees available. Hand back PRs outside merge authority open for sgiath.
+Return PR URL(s), worktree/branch, concise change summary, verification/CI result, review status, merge readiness or merge commit, post-merge Terraform apply / deploy receipts (or active merge-watch state if waiting for sgiath's merge before rollout), decisions made, and any blocker needed to resume. Leave worktrees available. Hand back PRs outside merge authority open for sgiath.

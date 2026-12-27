@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Draft, create or update a pull request, including its title, body, PR artifacts, repository requirements and T3 registration. Hand new CrazyEgg task PRs to babysit-pr for checks and auto-merge."
+description: "Draft, create or update a pull request, including its title, body, PR artifacts, repository requirements and T3 registration. Hand new CrazyEgg task PRs to babysit-pr for checks, eligible non-production auto-merge, and post-merge rollout."
 ---
 
 # Create or update a PR
@@ -62,7 +62,7 @@ Publishing rules:
 
 ## 5. Hand off new CrazyEgg PRs
 
-For a task-owned `CrazyEggInc` PR you just created, record its URL, head, intended base and dependency order in the task context. After publishing evidence, continue through skill://babysit-pr for checks, review feedback and auto-merge. If already babysitting, return to that loop. A requested draft, explicit manual hold, publication-only request, reused PR or metadata edit grants no auto-merge authority. Never enable it at creation.
-Record the instruction or decision that imposes a manual or publication-only hold. Asking to open and rank PRs by benefit or risk still follows the normal readiness and auto-merge process. An instruction to wait for permission before merging is a hold.
+For a task-owned `CrazyEggInc` PR you just created, record its URL, head, intended base and dependency order in the task context. After publishing evidence, continue through skill://babysit-pr for checks, review feedback, eligible non-production auto-merge, and post-merge Terraform apply/deploy once merged. If already babysitting, return to that loop. A requested draft, explicit manual hold, publication-only request, reused PR or metadata edit grants no merge or deploy authority. Never enable auto-merge at creation.
+Production- and infrastructure-affecting PRs stop at merge-ready for sgiath to merge unless merge/auto-merge was explicitly authorized for the task; keep the merge watch active when post-merge Terraform apply or deployment is needed. Record any instruction or decision that imposes a manual, publication-only, or no-deploy hold.
 
-Return PR and artifact URLs, verification limits, dependency order and actual merge or wait state. For other repositories publication alone ends here. Deployment requires separate authorization.
+Return PR and artifact URLs, verification limits, dependency order and actual merge, watch, or rollout state. For other repositories publication alone ends here and deployment requires separate authorization.

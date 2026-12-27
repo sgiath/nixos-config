@@ -86,10 +86,16 @@ repo when system behavior is unclear or software needs to be added.
   `commit -a` paths you did not change, and undo formatter rewrites only in files your own command touched.
 - Attach PR review comments to a relevant line or range, or reply to an existing thread. Never post a general
   review comment. Assign the authenticated user when creating a PR.
-- For new task-owned `CrazyEggInc` PRs created under this policy, use skill://babysit-pr to enable GitHub
-  auto-merge once verification, CI and review feedback are complete. An immediate merge is authorized.
-  If only CrazyEgg Security Review is holding the PR for independent approval, enable auto-merge to request
-  that review in #eng_approvals. Never bypass the check. Leave existing PRs, drafts and manual holds alone.
+- For new task-owned `CrazyEggInc` PRs, use skill://babysit-pr through CI, review feedback, and rollout:
+  - Default auto-merge applies **only** to strictly non-production PRs (CI, tests, docs, local/dev tooling — no
+    production code, runtime config, templates/assets, Terraform, `k8s-config`, or schemas). Hold any PR
+    affecting production or infrastructure at merge-ready for me to merge unless merge/auto-merge was explicitly
+    authorized for the task. Leave existing PRs, drafts, and manual holds alone, and never bypass branch protections.
+  - Once a task's `CrazyEggInc` PR is merged (by me or auto-merge), automatically apply its Terraform changes
+    and/or deploy it to staging and production (staging first where applicable) and verify the rollout, so merged
+    changes do not sit undeployed. Pause and ask me before running database migrations (`db-schemas` or pending
+    Core migrations), applying a destructive or unexpected Terraform plan (destroy/replace or unrelated drift),
+    or deploying when the task is explicitly read-only or held.
 - A base advance alone is no reason to update a PR. Check for conflicts, incompatible changes and an actual
   up-to-date requirement. A new PR head needs fresh checks.
 

@@ -1,19 +1,19 @@
 ---
 name: babysit-pr
-description: "Watch a GitHub PR through all CI and review jobs, fix failures, address every review comment, and repeat through readiness and authorized auto-merge; create the branch PR if missing. Also invoked by own-change."
+description: "Watch a GitHub PR through CI and review jobs, fix failures, address review comments, handle eligible auto-merge, and run authorized CrazyEgg post-merge Terraform apply and deploys; create the branch PR if missing. Also invoked by own-change."
 ---
 
 # Babysit a GitHub PR
 
-Own CI and review feedback through readiness and any authorized auto-merge. Accept a PR URL/number or use the current branch; if no open PR exists, publish one via skill://pr. Authorizes task-related fixes, commits, pushes, replies, and resolving addressed threads. The [CrazyEgg policy](#crazyegg-auto-merge) authorizes auto-merge for eligible new PRs only. Other merges require separate authority. Never deploy or bypass protections.
+Own CI and review feedback through readiness, eligible auto-merge, and authorized post-merge rollout. Accept a PR URL/number or use the current branch; if no open PR exists, publish one via skill://pr. Authorizes task-related fixes, commits, pushes, replies, and resolving addressed threads. The [CrazyEgg policy](#crazyegg-merge-and-rollout) authorizes default auto-merge only for strictly non-production new PRs and authorizes post-merge Terraform apply and staging/production deploys once a task's PR merges. Other merges and non-CrazyEgg deploys require separate authority. Never bypass protections.
 
-Use skill://verified-work for behavioral gates, handoffs, and blockers. Do not replace a required behavioral gate with green CI; re-run affected gates after review fixes. For a security hold, use the independent review path below. For other blocked gates, unwatch and ask sgiath how to proceed.
+Use skill://verified-work for behavioral gates, handoffs, and blockers. Do not replace a required behavioral gate with green CI; re-run affected gates after review fixes. If a required gate is blocked, unwatch and ask sgiath how to proceed.
 
 ## Establish the target
 
 1. Resolve repository, authenticated user, PR, base branch, head SHA, and checkout. Preserve unrelated user work and reuse the task checkout (for CrazyEgg home-repo threads, use the companion checkout under `~/develop/crazyegg/<repo>` via skill://worktrunk).
 2. Read repository steering and project-local PR/review/CI skills. If no open PR exists for this branch, call skill://pr to publish it. Keep requested drafts and manual holds intact. Mark a task draft ready only when authorized and verified.
-3. Call `link_pull_request` for every task-owned PR and companion when exposed by T3. Track each URL, creation by this task, intended base, head SHA, merge authority, findings and limits across wakes.
+3. Call `link_pull_request` for every task-owned PR and companion when exposed by T3. Track each URL, creation by this task, intended base, head SHA, merge authority, whether post-merge Terraform apply/deploy is needed, findings and limits across wakes.
 
 ## T3 persistent monitoring
 
@@ -22,10 +22,10 @@ Automated reviewers run as CI jobs and post comments before completing, so compl
 Wait ONLY through T3's `watch_pull_request`; never write polling loops, shell `sleep`, or recurring schedules. If unavailable, report current PR state and stop.
 
 - Run [`scripts/pr-state <pr-url>`](scripts/pr-state) from this skill's directory first to stage the current state, then handle any existing actionable failures or comments.
-- Handle ready PRs and eligible security holds before waiting. Record the snapshot with `scripts/pr-state <pr-url> --record`. When waiting for checks, review or auto-merge, call `watch_pull_request` with the full URL (use `until: "merged"` for eligible CrazyEgg PRs) and yield. Keep an existing watch on normal wakes.
-- On a wake, handle merge or closure first. Verify the merged head and merge commit or report closure. Never re-arm a finished PR. For an open PR, run `scripts/pr-state <pr-url>`. Handle changes, record the snapshot and yield if still waiting. On an unchanged wake with no outstanding action, end silently. If T3 lost the watch, check rate limits, re-arm once and report any failure.
-- Subagents leave auto-merge and watching to the owning thread: return PR URL, head SHA, remaining findings, and verification to the parent to link and watch.
-- Before handing back a ready PR or external blocker, call `unwatch_pull_request` on every watched PR (leave PR links intact). Do not unwatch merely because CI is pending.
+- Handle ready PRs before waiting. Record the snapshot with `scripts/pr-state <pr-url> --record`. When waiting for checks, review, auto-merge, or a post-merge CrazyEgg rollout, call `watch_pull_request` with the full URL (use `until: "merged"` when eligible for auto-merge or when an authorized post-merge Terraform apply/deploy will run once sgiath merges; use `until: "checks"` otherwise) and yield. Keep an existing watch on normal wakes.
+- On a wake, handle merge or closure first. Never re-arm a finished PR. If merged, verify the merged head and merge commit on the fetched default branch, then execute any authorized post-merge Terraform apply and/or staging/production deploy before finishing; if closed unmerged, report closure and stop without deploying. For an open PR, run `scripts/pr-state <pr-url>`. Handle changes, record the snapshot and yield if still waiting. On an unchanged wake with no outstanding action, end silently. If T3 lost the watch, check rate limits, re-arm once and report any failure.
+- Subagents leave auto-merge, watching, and post-merge rollout to the owning thread: return PR URL, head SHA, remaining findings, and verification to the parent to link and watch.
+- Before handing back an external blocker, or a ready PR that has no authorized post-merge rollout waiting on merge, call `unwatch_pull_request` on every watched PR (leave PR links intact). For a merge-ready `CrazyEggInc` PR waiting for sgiath to merge before an authorized post-merge Terraform apply or deploy, keep `watch_pull_request(..., until: "merged")` active, record `scripts/pr-state <pr-url> --record`, hand back the PR as merge-ready (noting that the thread will deploy/apply automatically once merged), and yield. Do not unwatch merely because CI is pending.
 
 ### GitHub rate limits
 
@@ -52,19 +52,32 @@ Re-fetch immediately before declaring ready; require ALL on the same unchanged h
 - Every actionable review thread has a documented disposition; zero unresolved actionable threads or open changes-requested reviews; required approvals actually exist.
 - Required behavioral gates passed (or limited gate explicitly accepted by sgiath); PR description, published PR artifacts, Evidence, Merge Danger, and companion merge order are current.
 
-## CrazyEgg auto-merge
+## CrazyEgg merge and rollout
 
-Use this default only for new `CrazyEggInc` PRs this task created under this policy. Confirm the repository allows auto-merge. Leave pre-existing or reused PRs, other authors' PRs, drafts, WIP and explicit manual or publication-only holds alone. Respect companion order and deployment prerequisites. For stacks, wait for lower layers to merge and verify the final target and diff.
+### Merge authority
 
-Cite the request, worker brief or recorded decision when handing back a PR on manual hold. Ranking or reporting risk alone creates no hold. Preserve an explicit instruction to stop at merge-ready or seek permission first.
+Default auto-merge applies **only** to new task-owned `CrazyEggInc` PRs whose diff is strictly non-production: CI/workflows, tests, documentation, or local/dev tooling (no production code, runtime config, templates/assets, Terraform, `k8s-config`, or database schemas). Hold any PR that affects production runtime, infrastructure/Terraform, `k8s-config`, schemas/migrations, customer-facing scripts/assets, auth, or billing at merge-ready for sgiath to merge unless merge/auto-merge was explicitly authorized for that task or PR.
 
-Apply the finish gate to the verified SHA. Only an independent security hold may remain when requesting auto-merge.
+Confirm the repository allows auto-merge. Leave pre-existing or reused PRs, other authors' PRs, drafts, WIP, and explicit manual or publication-only holds alone. Respect companion order and deployment prerequisites. For stacks, wait for lower layers to merge and verify the final target and diff.
 
-- Where required on the default branch, confirm the `CrazyEgg Security Review` from App 6326453 on the current head. Check the latest status and its issuer directly, since the CI summary alone cannot identify a hold. A new commit needs its own result. A base-only advance does not invalidate it.
-- If the sole outstanding item is the App's `Independent security review required` failure for this PR and commit, enable auto-merge now. This prompts Scramble to alert #eng_approvals. Leave the check blocking until an independent human writer who neither opened nor pushed to the PR approves that commit on GitHub after the alert and the App posts success. Never self-approve, retry the same denied diff for a different verdict, or post a passing status. Missing, pending, errored or unrelated failed checks do not qualify for this exception.
+Cite the request, worker brief, or recorded decision when handing back a PR on manual hold. Preserve any explicit instruction to stop at merge-ready or seek permission first.
 
-Re-fetch the open PR, target, head and auto-merge state immediately before acting. Stop on a mismatch. If already enabled or queued, verify and monitor it without submitting again. Use the repository's merge method and match the verified head, e.g. `gh pr merge "$url" --auto --squash --match-head-commit "$sha"` for `ce/master`. GitHub may merge immediately when green. Respect merge queues. Never use `--admin`. If unsupported, report the limitation without forcing a merge.
+Apply the finish gate to the verified SHA. Private working default branches require one GitHub approval (`reviewDecision: APPROVED`); `ce-scramble` approves clean PRs automatically, and Scramble alerts `#eng_approvals` independently of auto-merge when human review is required. Never self-approve, retry a denied diff for a different verdict, or use `--admin`. For an eligible auto-merge PR (strictly non-production, or explicitly merge-authorized), if all checks, reviews, and gates pass and only the required approval is still pending, you may enable auto-merge so GitHub merges once approved; for a production- or infrastructure-affecting PR without explicit merge authority, do not enable auto-merge — hand back merge-ready and note any pending human approval.
 
-Read back the head, `autoMergeRequest`, queue or merge result. Keep watching until merged, closed or genuinely blocked. If the head or target changes, pause your pending merge and repeat the checks. Confirm unexpected changes with sgiath. Respect manual cancellation. Re-enable after your own fixes only once the new revision qualifies. Report a verified merge commit or the exact pending state. Enabling auto-merge alone is not a merge.
+Re-fetch the open PR, target, head, and auto-merge state immediately before enabling auto-merge. Stop on a mismatch. If already enabled or queued, verify and monitor it without submitting again. Use the repository's merge method and match the verified head, e.g. `gh pr merge "$url" --auto --squash --match-head-commit "$sha"` for `ce/master`. GitHub may merge immediately when green. Respect merge queues. If unsupported, report the limitation without forcing a merge.
 
-For manual handoff, unwatch monitored PRs and report links, verified heads, CI, review dispositions and blockers. Leave worktrees intact.
+Read back the head, `autoMergeRequest`, queue, or merge result. Keep watching until merged, closed, or genuinely blocked. If the head or target changes, pause your pending merge and repeat the checks. Confirm unexpected changes with sgiath. Respect manual cancellation. Re-enable after your own fixes only once the new revision qualifies. Enabling auto-merge alone is not a merge.
+
+### Post-merge Terraform apply and deploy
+
+Once a task's `CrazyEggInc` PR merges (whether merged by sgiath or auto-merged), automatically complete its rollout so merged changes do not hang undeployed — unless the task is explicitly read-only, audit-only, or under a no-deploy hold. Read CrazyEgg's standing rollout policy (`~/develop/crazyegg/home/wiki/processes/post-merge-rollouts.md`), repository `AGENTS.md`, and relevant local/wiki runbooks before acting.
+
+1. **Verify the merge:** fetch the default branch and verify the exact merge commit SHA and tree match the reviewed change. Check whether other unreviewed commits sit ahead on the default branch in a shared release target; stop and ask if bundling unrelated commits is unexpected.
+2. **Apply Terraform changes (when the PR touches Terraform):** from a clean checkout of the merged default branch, run `terraform init`, `terraform validate`, and `terraform plan -out="$plan"` (storing the temporary plan file in a private path such as `$XDG_RUNTIME_DIR` and deleting it afterward). Run staging first (where a staging workspace exists), then production. Inspect the full plan before applying: apply only when every planned action matches the PR's expected in-place/additive changes with zero resource destruction/replacement and zero unrelated drift. After applying, verify live resource state and a clean refreshed plan.
+3. **Deploy apps, services, and scripts (when the PR ships runtime code, assets, or manifests):** deploy staging first where applicable, then production, using the repo's sanctioned release path (CrazyEgg `crazyegg-release-dashboard` / `rd` for production Core, Other Apps, and script releases; staging Release Dashboard where staging applies; documented clean-checkout deploy scripts for HUD, Snapshot Report, and ScriptCheck; ArgoCD/CI rollout checks for `k8s-config` and CI-deployed services). Verify the live deployed revision, rollout health, and post-deploy checks. Never automatically retry a timed-out or uncertain release submission without checking history first.
+4. **Mandatory pauses — stop and ask sgiath instead of applying or deploying:**
+   - **Destructive or unexpected Terraform plan:** any resource destroy or replacement, unrelated drift, missing/wrong operator credentials, or state lock conflict. Report the exact plan summary without applying.
+   - **Database migrations:** any `db-schemas` migration, pending Core migration reported by Release Dashboard, or Dashboard A/B or rollback decision.
+   - **Explicit hold or failed verification:** an explicit read-only/no-deploy instruction, failed staging check, or failed/ambiguous rollout.
+
+For manual handoff without a pending post-merge watch, unwatch monitored PRs and report links, verified heads, CI, review dispositions, and blockers. When waiting for sgiath's merge to run post-merge rollout, keep the `until: "merged"` watch active and report the PR as merge-ready plus the planned post-merge steps. Leave worktrees intact.

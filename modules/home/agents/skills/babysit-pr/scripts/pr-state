@@ -54,7 +54,7 @@ def current_state(owner, repo, number):
     pr = gh(
         "pr", "view", str(number), "--repo", f"{owner}/{repo}", "--json",
         "state,isDraft,headRefOid,baseRefName,mergeable,mergeStateStatus,autoMergeRequest,"
-        "reviewDecision,statusCheckRollup,reviews",
+        "reviewDecision,mergeCommit,statusCheckRollup,reviews",
     )
     # `gh pr view` drops the bot marker from logins; the REST user type keeps it.
     comments = [c for page in gh("api", f"repos/{owner}/{repo}/issues/{number}/comments", "--paginate", "--slurp")
@@ -87,6 +87,7 @@ def current_state(owner, repo, number):
         "merge_state": pr["mergeStateStatus"],
         "auto_merge": (pr["autoMergeRequest"] or {}).get("mergeMethod"),
         "review_decision": pr["reviewDecision"],
+        "merge_commit": (pr.get("mergeCommit") or {}).get("oid"),
         "checks": checks,
         "reviews": sorted(
             f"{r['id']}:{r['state']}" for r in pr["reviews"] if (r["author"] or {}).get("login") != viewer
@@ -101,7 +102,10 @@ def current_state(owner, repo, number):
 def describe(old, new):
     if old is None:
         return ["no recorded state"]
-    fields = ("state", "draft", "head", "base", "mergeable", "merge_state", "auto_merge", "review_decision")
+    fields = (
+        "state", "draft", "head", "base", "mergeable", "merge_state",
+        "auto_merge", "review_decision", "merge_commit",
+    )
     changes = [f"{key}: {old.get(key)} -> {new[key]}" for key in fields if old.get(key) != new[key]]
     for name in sorted(set(old["checks"]) | set(new["checks"])):
         if old["checks"].get(name) != new["checks"].get(name):
