@@ -1,6 +1,6 @@
 ---
 name: pr
-description: "Draft, create or update a pull request, including its title, body, PR artifacts, repository requirements and T3 registration. Hand new CrazyEgg task PRs to babysit-pr for checks, eligible non-production auto-merge, and post-merge rollout."
+description: "Draft, create or update a pull request, including its title, body, PR artifacts, repository requirements and T3 registration. Hand new CrazyEgg task PRs to babysit-pr for checks, eligible non-production auto-merge, and post-merge Terraform applies."
 ---
 
 # Create or update a PR
@@ -62,7 +62,7 @@ Publishing rules:
 
 ## 5. Hand off new CrazyEgg PRs
 
-For a task-owned `CrazyEggInc` PR you just created, record its URL, head, intended base and dependency order in the task context. After publishing evidence, continue through skill://babysit-pr for checks, review feedback, eligible non-production auto-merge, and post-merge Terraform apply/deploy once merged. If already babysitting, return to that loop. A requested draft, explicit manual hold, publication-only request, reused PR or metadata edit grants no merge or deploy authority. Never enable auto-merge at creation.
-Production- and infrastructure-affecting PRs stop at merge-ready for sgiath to merge unless merge/auto-merge was explicitly authorized for the task; keep the merge watch active when post-merge Terraform apply or deployment is needed. Record any instruction or decision that imposes a manual, publication-only, or no-deploy hold.
+For a task-owned `CrazyEggInc` PR you just created, record its URL, head, intended base and dependency order in the task context. After publishing evidence, continue through skill://babysit-pr for checks, review feedback, eligible non-production auto-merge, and (for PRs that change Terraform) post-merge Terraform apply once merged. If already babysitting, return to that loop. A requested draft, explicit manual hold, publication-only request, reused PR or metadata edit grants no merge or apply authority. Never enable auto-merge at creation.
+Production- and infrastructure-affecting PRs stop at merge-ready for sgiath to merge unless merge/auto-merge was explicitly authorized for the task; keep the merge watch active only when a post-merge Terraform apply is needed. Record any instruction or decision that imposes a manual, publication-only, or no-apply hold.
 
-Return PR and artifact URLs, verification limits, dependency order and actual merge, watch, or rollout state. For other repositories publication alone ends here and deployment requires separate authorization.
+Return PR and artifact URLs, verification limits, dependency order and actual merge, watch, or Terraform apply state. App, service, and script deployments require separate authorization (and for other repositories publication alone ends here).

@@ -91,11 +91,12 @@ repo when system behavior is unclear or software needs to be added.
     production code, runtime config, templates/assets, Terraform, `k8s-config`, or schemas). Hold any PR
     affecting production or infrastructure at merge-ready for me to merge unless merge/auto-merge was explicitly
     authorized for the task. Leave existing PRs, drafts, and manual holds alone, and never bypass branch protections.
-  - Once a task's `CrazyEggInc` PR is merged (by me or auto-merge), automatically apply its Terraform changes
-    and/or deploy it to staging and production (staging first where applicable) and verify the rollout, so merged
-    changes do not sit undeployed. Pause and ask me before running database migrations (`db-schemas` or pending
-    Core migrations), applying a destructive or unexpected Terraform plan (destroy/replace or unrelated drift),
-    or deploying when the task is explicitly read-only or held.
+  - Once a task's `CrazyEggInc` PR that changes Terraform is merged (by me or auto-merge), automatically apply its
+    Terraform changes (staging first where applicable, then production) and verify the applied state, so merged
+    infrastructure changes do not sit unapplied. Pause and ask me before applying a destructive or unexpected
+    Terraform plan (destroy/replace or unrelated drift), or when the task is explicitly read-only or held. Leave
+    app, service, and script deploys and database migrations to me (I will deploy via the Release Dashboard or prompt
+    an agent explicitly).
 - A base advance alone is no reason to update a PR. Check for conflicts, incompatible changes and an actual
   up-to-date requirement. A new PR head needs fresh checks.
 
