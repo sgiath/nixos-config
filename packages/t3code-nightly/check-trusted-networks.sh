@@ -24,6 +24,8 @@ assertTrustedNetworks() {
     fi
   done <<'EOF'
 - http://ceres.t3.invalid:9
+- http://192.168.1.10:9
+10.42.0.0/24 http://10.42.1.1:9
 ceres.t3.invalid http://vesta.t3.invalid:9
 ceres.t3.invalid http://sub.ceres.t3.invalid:9
 ceres.t3.invalid http://ceres.t3.invalid.:9
@@ -39,6 +41,7 @@ EOF
     fi
   done <<'EOF'
 - http://[fd7a:115c:a1e0::1]:9
+10.42.0.0/24 http://10.42.0.10:9
 ceres.t3.invalid http://ceres.t3.invalid:9
 vesta.t3.invalid,ceres.t3.invalid http://CERES.T3.Invalid:9
 192.0.2.0/24,ceres.t3.invalid http://192.0.2.10:9

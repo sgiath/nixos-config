@@ -101,9 +101,9 @@ stdenv.mkDerivation (finalAttrs: {
   '';
 
   # Plain-http links to an encrypted overlay such as Nebula, which upstream
-  # only allows for Tailscale; see UPSTREAM-WORKAROUNDS.md#t3code-nightly-trusted-networks.
+  # also allows for any private IPv4 LAN; see UPSTREAM-WORKAROUNDS.md#t3code-nightly-trusted-networks.
   # Upstream code-splits and minifies the SEA CLI into content-hashed chunks,
-  # so locate the single chunk defining peerOrigin, wrap its tailnet guard, and
+  # so locate the single chunk defining peerOrigin, replace its LAN exception, and
   # syntax-check the patched module before repacking.
   postPatch = ''
     patchedAsset="$(python3 -I ${./patch-trusted-networks.py} sea/assets)"
