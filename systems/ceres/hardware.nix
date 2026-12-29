@@ -38,6 +38,8 @@
     # unaffected.
     kernel.sysctl = {
       "net.ipv6.conf.default.addr_gen_mode" = 1;
+      # Linux requires accept_ra=2 to learn the default route while forwarding is enabled.
+      "net.ipv6.conf.enp57s0.accept_ra" = 2;
     }
     // lib.mapAttrs' (
       name: _: lib.nameValuePair "net.ipv6.conf.${name}.addr_gen_mode" 0
