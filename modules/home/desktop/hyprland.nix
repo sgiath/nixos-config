@@ -80,20 +80,20 @@
             monitor = "DP-1";
             default = true;
             persistent = true;
-            default_name = "code";
+            default_name = "t3 code";
           }
           {
             workspace = "2";
             monitor = "DP-3";
             persistent = true;
-            default_name = "p web";
+            default_name = "personal";
           }
           {
             workspace = "3";
             monitor = "DP-3";
             default = true;
             persistent = true;
-            default_name = "c web";
+            default_name = "crazyegg";
           }
           {
             workspace = "4";

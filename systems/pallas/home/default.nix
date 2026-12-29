@@ -44,9 +44,9 @@
           }
         )
         [
-          "code"
-          "p web"
-          "c web"
+          "t3 code"
+          "personal"
+          "crazyegg"
           null
           null
           null
