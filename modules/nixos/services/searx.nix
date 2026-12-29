@@ -46,33 +46,25 @@ in
             safe_search = 0;
             autocomplete = "duckduckgo";
             default_lang = "en-US";
+            suspended_times = {
+              SearxEngineAccessDenied = 900;
+              SearxEngineTooManyRequests = 900;
+            };
             formats = [
               "html"
               "json"
             ];
-            engines = [
-              {
-                name = "bing";
-                engine = "bing";
-                disabled = false;
-              }
-              {
-                name = "mojeek";
-                engine = "mojeek";
-                disabled = false;
-              }
-              {
-                name = "yahoo";
-                engine = "yahoo";
-                disabled = false;
-              }
-              {
-                name = "qwant";
-                engine = "qwant";
-                disabled = false;
-              }
-            ];
           };
+          engines = [
+            {
+              name = "wikidata";
+              disabled = true;
+            }
+            {
+              name = "duckduckgo images";
+              disabled = true;
+            }
+          ];
           server = {
             bind_address = "127.0.0.1";
             port = 8080;
