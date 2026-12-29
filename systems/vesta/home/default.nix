@@ -1,5 +1,8 @@
 {
-  imports = [ ./crazyegg.nix ];
+  imports = [
+    ./crazyegg.nix
+    ./tracking-watch.nix
+  ];
 
   # Same CrazyEgg development environment as Ceres; the desktop apps stay behind
   # the desktop role.
