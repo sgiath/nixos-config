@@ -225,9 +225,13 @@ in
   # one explicitly; see UPSTREAM-WORKAROUNDS.md#llm-agents-codex-aws-lc-openssl-shim.
   llm-agents =
     let
-      # Hermes 1.1.1 requires httptools <0.9 and ships 1.0.6 wheel metadata.
+      # Hermes 1.1.1 and 1.1.2 require httptools <0.9 and ship 1.0.6 wheel metadata.
       # Remove when llm-agents passes both checks (UPSTREAM-WORKAROUNDS.md#hermes-python).
       agent = prev.llm-agents.hermes-agent;
+      needsHermesPython = lib.elem agent.version [
+        "1.1.1"
+        "1.1.2"
+      ];
       inherit (agent.unwrapped) python;
       hermesPython = python // {
         pkgs = python.pkgs // {
@@ -253,7 +257,7 @@ in
     prev.llm-agents
     // {
       hermes-agent =
-        if agent.version == "1.1.1" then
+        if needsHermesPython then
           agent.override {
             hermes-agent-unwrapped =
               (agent.unwrapped.override { python3 = hermesPython; }).overridePythonAttrs
@@ -268,7 +272,7 @@ in
         else
           agent;
       hermes-desktop =
-        if agent.version == "1.1.1" then
+        if needsHermesPython then
           prev.llm-agents.hermes-desktop.override {
             inherit (final.llm-agents) hermes-agent;
           }

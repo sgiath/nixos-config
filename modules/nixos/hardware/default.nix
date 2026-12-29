@@ -13,6 +13,7 @@
       type = lib.types.nullOr (
         lib.types.enum [
           "amd"
+          "intel"
           "nvidia"
         ]
       );

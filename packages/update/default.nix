@@ -59,7 +59,7 @@ writeShellScriptBin "update" ''
   set -- "''${update_args[@]}"
   target=''${1:-}
   case "$target" in
-    ""|--ceres|--pallas|--vesta|--juno[1-9]|--hygiea|--iso) ;;
+    ""|--ceres|--astraea|--pallas|--vesta|--juno[1-9]|--hygiea|--iso) ;;
     *) echo "Unknown update target: $target" >&2; exit 2 ;;
   esac
   if (($#)); then
@@ -67,7 +67,7 @@ writeShellScriptBin "update" ''
   fi
 
   # How each selected host deploys: `local` switches this machine and `signed`
-  # pushes a Ceres-built, signed closure to Vesta or Pallas, both built by
+  # pushes a Ceres-built, signed closure to Vesta or either laptop, built by
   # validation, so hosts share Ceres's store and its faster CPU; `native`
   # builds on the host itself during deployment, so validation only evaluates
   # it. Plain `update` selects the online hosts once the host list is known.
@@ -78,7 +78,7 @@ writeShellScriptBin "update" ''
   declare -A deploy=() toplevels=() summary=()
   case "$target" in
     --iso) ;;
-    --vesta|--pallas) deploy[''${target#--}]=signed ;;
+    --astraea|--vesta|--pallas) deploy[''${target#--}]=signed ;;
     --juno*|--hygiea) deploy[''${target#--}]=native ;;
     --ceres) deploy[ceres]=local ;;
   esac
@@ -249,7 +249,7 @@ writeShellScriptBin "update" ''
       probe_host=''${probes[$pid]}
       unset "probes[$pid]"
       if ((status == 0)); then
-        if [[ "$probe_host" == vesta || "$probe_host" == pallas ]]; then
+        if [[ "$probe_host" == vesta || "$probe_host" == pallas || "$probe_host" == astraea ]]; then
           deploy[$probe_host]=signed
         else
           deploy[$probe_host]=native

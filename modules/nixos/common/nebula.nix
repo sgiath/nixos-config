@@ -43,6 +43,11 @@ let
       ip6 = "fd51:da00:4788::9";
       trusted = true;
     };
+    astraea = {
+      ip4 = "10.42.0.10";
+      ip6 = "fd51:da00:4788::10";
+      trusted = true;
+    };
     juno1 = {
       ip4 = "10.42.0.11";
       ip6 = "fd51:da00:4788::11";

@@ -21,7 +21,7 @@
         "vm.dirty_expire_centisecs" = 1500;
       };
       kernelParams = [ "threadirqs" ];
-      extraModprobeConfig = ''
+      extraModprobeConfig = lib.mkIf (!config.services.power-profiles-daemon.enable) ''
         options usbcore autosuspend=-1
       '';
     };
@@ -33,10 +33,11 @@
     };
 
     # Power settings
-    powerManagement.cpuFreqGovernor = "performance";
+    powerManagement.cpuFreqGovernor = lib.mkIf (
+      !config.services.power-profiles-daemon.enable
+    ) "performance";
     services = {
-      power-profiles-daemon.enable = false;
-      tuned.enable = true;
+      tuned.enable = lib.mkDefault true;
       upower.enable = true;
     };
 

@@ -20,6 +20,11 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    nixos-hardware = {
+      url = "github:NixOS/nixos-hardware";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     disko = {
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -99,7 +104,7 @@
     };
 
     hermes-agent = {
-      url = "github:NousResearch/hermes-agent/v1.1.1";
+      url = "github:NousResearch/hermes-agent/v1.1.2";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
@@ -203,6 +208,7 @@
     in
     {
       nixosConfigurations = lib.genAttrs [
+        "astraea"
         "ceres"
         "pallas"
         "vesta"
