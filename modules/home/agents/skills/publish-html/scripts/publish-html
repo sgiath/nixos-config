@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import argparse
 import hashlib
+import html
+from html.parser import HTMLParser
 import http.client
 import os
 import re
@@ -11,6 +13,7 @@ import tempfile
 import time
 import unicodedata
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -18,6 +21,14 @@ BUCKET = "sgiath-share"
 PROFILE = "share"
 BASE_URL = "https://share.sgiath.dev"
 CONTENT_TYPE = "text/html; charset=utf-8"
+OG_IMAGE_PATH = "/icons/og-image.png"
+OG_IMAGE_TYPE = "image/png"
+OG_IMAGE_WIDTH = "1200"
+OG_IMAGE_HEIGHT = "630"
+# Keep injected metadata ahead of large inline styles/scripts so link unfurlers
+# that only inspect the opening bytes of HTML still see favicons and og:image.
+EARLY_HEAD_LIMIT = 16_384
+LARGE_HEAD_BLOCK = 4_096
 # Cloudflare injects a script into HTML responses unless Cache-Control includes
 # no-transform, which breaks byte-identical live verification.
 CACHE_CONTROL = "no-store, no-transform"
@@ -99,6 +110,274 @@ def read_source(source: str) -> bytes:
     if not HTML_TAG_RE.search(payload.decode("utf-8")):
         raise PublishError("input does not appear to contain HTML markup")
     return payload
+
+
+def _line_starts(text: str) -> list[int]:
+    starts = [0]
+    idx = text.find("\n")
+    while idx != -1:
+        starts.append(idx + 1)
+        idx = text.find("\n", idx + 1)
+    return starts
+
+
+def _fallback_title_from_key(key: str) -> str:
+    stem = key[:-5] if key.endswith(".html") else key
+    stem = re.sub(r"-[0-9a-f]{12}$", "", stem)
+    return stem or "page"
+
+
+class _HeadMetadataParser(HTMLParser):
+    HEAD_TAGS = frozenset(
+        "base basefont bgsound link meta title noscript noframes style script template".split()
+    )
+    INACTIVE_TAGS = frozenset({"template", "noscript", "noframes"})
+    META_END_TAGS = frozenset({"base", "link", "meta"})
+
+    def __init__(self, text: str) -> None:
+        super().__init__(convert_charrefs=True)
+        self._text = text
+        self._line_starts = _line_starts(text)
+        self.in_head = True
+        self.in_title = False
+        self.in_h1 = False
+        self.inactive_depth = self.svg_depth = self.math_depth = 0
+        self.past_large_head_block = False
+        self._block_start: int | None = None
+        self._title_buf: list[str] = []
+        self._h1_buf: list[str] = []
+        self.after_doctype = self.after_html = self.after_head_open = None
+        self.before_head_close = None
+        self.after_charset = self.after_early_meta = None
+        self.has_title = self.has_icon = self.has_apple_touch_icon = False
+        self.title_text: str | None = None
+        self.h1_text: str | None = None
+        self.metas: dict[str, str] = {}
+
+    def _pos(self) -> int:
+        lineno, col = self.getpos()
+        return self._line_starts[lineno - 1] + col
+
+    def _tag_end(self, start: int) -> int:
+        raw = self.get_starttag_text()
+        return start + len(raw) if raw is not None else start
+
+    def handle_decl(self, decl: str) -> None:
+        if self.in_head and self.after_doctype is None and decl.strip().lower().startswith("doctype"):
+            end = self._text.find(">", self._pos())
+            if end != -1:
+                self.after_doctype = end + 1
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        tag = tag.lower()
+        start = self._pos()
+        end = self._tag_end(start)
+
+        if tag in self.INACTIVE_TAGS:
+            self.inactive_depth += 1
+            return
+        if self.inactive_depth > 0:
+            return
+        if tag == "svg":
+            self.svg_depth += 1
+        elif tag == "math":
+            self.math_depth += 1
+
+        if self.in_head:
+            if tag == "html":
+                if self.after_html is None:
+                    self.after_html = end
+                return
+            if tag == "head":
+                if self.after_head_open is None:
+                    self.after_head_open = end
+                return
+            if tag not in self.HEAD_TAGS:
+                self.in_head = False
+                self.in_title = False
+            else:
+                attr_map = {k.lower(): (v or "") for k, v in attrs}
+                if tag in ("style", "script"):
+                    self._block_start = start
+                    return
+                if tag == "title":
+                    self.has_title = True
+                    self.in_title = True
+                    self._title_buf = []
+                    return
+                if tag == "meta":
+                    if "charset" in attr_map or attr_map.get("http-equiv", "").strip().lower() == "content-type":
+                        if end <= EARLY_HEAD_LIMIT:
+                            self.after_charset = end
+                    content = " ".join(attr_map.get("content", "").split())
+                    if content:
+                        for attr_name in ("property", "name"):
+                            key = attr_map.get(attr_name, "").strip().lower()
+                            if key and key not in self.metas:
+                                self.metas[key] = content
+                elif tag == "link":
+                    rels = set(attr_map.get("rel", "").lower().split())
+                    if attr_map.get("href", "").strip():
+                        if "icon" in rels:
+                            self.has_icon = True
+                        if "apple-touch-icon" in rels:
+                            self.has_apple_touch_icon = True
+                if tag in self.META_END_TAGS and not self.past_large_head_block and end <= EARLY_HEAD_LIMIT:
+                    self.after_early_meta = end
+                return
+
+        if self.svg_depth == 0 and self.math_depth == 0 and tag == "h1" and self.h1_text is None:
+            self.in_h1 = True
+            self._h1_buf = []
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        start = self._pos()
+        close_gt = self._text.find(">", start)
+        end = close_gt + 1 if close_gt != -1 else start
+
+        if tag in self.INACTIVE_TAGS and self.inactive_depth > 0:
+            self.inactive_depth -= 1
+            return
+        if self.inactive_depth > 0:
+            return
+        if tag == "svg" and self.svg_depth > 0:
+            self.svg_depth -= 1
+            return
+        if tag == "math" and self.math_depth > 0:
+            self.math_depth -= 1
+            return
+
+        if self.in_head:
+            if tag == "head":
+                self.in_head = False
+                self.in_title = False
+                if self.before_head_close is None:
+                    self.before_head_close = start
+                return
+            if tag == "title" and self.in_title:
+                self.in_title = False
+                candidate = " ".join("".join(self._title_buf).split())
+                if candidate and self.title_text is None:
+                    self.title_text = candidate
+                if not self.past_large_head_block and end <= EARLY_HEAD_LIMIT:
+                    self.after_early_meta = end
+                return
+            if tag in ("style", "script") and self._block_start is not None:
+                if end - self._block_start > LARGE_HEAD_BLOCK:
+                    self.past_large_head_block = True
+                self._block_start = None
+                return
+
+        if tag == "h1" and self.in_h1:
+            self.in_h1 = False
+            candidate = " ".join("".join(self._h1_buf).split())
+            if candidate and self.h1_text is None:
+                self.h1_text = candidate
+
+    def handle_data(self, data: str) -> None:
+        if self.inactive_depth > 0:
+            return
+        if self.in_title:
+            self._title_buf.append(data)
+        elif self.in_h1:
+            self._h1_buf.append(data)
+        elif self.in_head and self._block_start is None and data.strip(" \t\n\r\f"):
+            self.in_head = False
+
+    def insertion_offset(self) -> int:
+        early = [pos for pos in (self.after_early_meta, self.after_charset) if pos is not None]
+        if early:
+            return max(early)
+        for pos in (
+            self.after_head_open,
+            self.after_html,
+            self.after_doctype,
+            self.before_head_close,
+        ):
+            if pos is not None:
+                return pos
+        return 0
+
+
+def ensure_preview_metadata(payload: bytes, *, url: str, base_url: str, key: str) -> bytes:
+    raw_text = payload.decode("utf-8")
+    bom = "\ufeff" if raw_text.startswith("\ufeff") else ""
+    text = raw_text[len(bom):]
+    parser = _HeadMetadataParser(text)
+    parser.feed(text)
+    parser.close()
+
+    base = base_url.rstrip("/")
+    site_name = urllib.parse.urlsplit(base).hostname or "share.sgiath.dev"
+    title = (
+        parser.title_text
+        or parser.metas.get("og:title")
+        or parser.metas.get("twitter:title")
+        or parser.h1_text
+        or _fallback_title_from_key(key)
+    )
+    og_title = parser.metas.get("og:title") or title
+    twitter_title = parser.metas.get("twitter:title") or og_title
+
+    page_desc = parser.metas.get("description")
+    og_desc = parser.metas.get("og:description") or page_desc or parser.metas.get("twitter:description")
+    twitter_desc = parser.metas.get("twitter:description") or og_desc
+
+    default_image = f"{base}{OG_IMAGE_PATH}"
+    existing_og_image = parser.metas.get("og:image") or parser.metas.get("og:image:url")
+    existing_tw_image = parser.metas.get("twitter:image")
+    using_default_image = existing_og_image is None and existing_tw_image is None
+    og_image = existing_og_image or existing_tw_image or default_image
+    twitter_image = existing_tw_image or og_image
+
+    tags: list[str] = []
+    if not parser.has_title:
+        tags.append(f"<title>{html.escape(title, quote=False)}</title>")
+
+    if not parser.has_icon:
+        icon_links = [
+            ("icon", f"{base}/icons/favicon.svg", ' type="image/svg+xml"'),
+            ("icon", f"{base}/icons/favicon-32x32.png", ' type="image/png" sizes="32x32"'),
+            ("icon", f"{base}/icons/favicon-16x16.png", ' type="image/png" sizes="16x16"'),
+        ]
+        if not parser.has_apple_touch_icon:
+            icon_links.append(("apple-touch-icon", f"{base}/icons/apple-touch-icon.png", ' sizes="180x180"'))
+        for rel, href, extra in icon_links:
+            tags.append(f'<link rel="{rel}"{extra} href="{html.escape(href, quote=True)}">')
+
+    def add_meta(attr: str, name: str, value: str | None) -> None:
+        if value and name not in parser.metas:
+            tags.append(f'<meta {attr}="{name}" content="{html.escape(value, quote=True)}">')
+
+    add_meta("property", "og:type", "website")
+    add_meta("property", "og:site_name", site_name)
+    add_meta("property", "og:title", og_title)
+    add_meta("property", "og:description", og_desc)
+    add_meta("property", "og:url", url)
+    if existing_og_image is None:
+        add_meta("property", "og:image", og_image)
+    if using_default_image:
+        add_meta("property", "og:image:type", OG_IMAGE_TYPE)
+        add_meta("property", "og:image:width", OG_IMAGE_WIDTH)
+        add_meta("property", "og:image:height", OG_IMAGE_HEIGHT)
+
+    add_meta("name", "twitter:card", "summary_large_image")
+    add_meta("name", "twitter:title", twitter_title)
+    add_meta("name", "twitter:description", twitter_desc)
+    add_meta("name", "twitter:image", twitter_image)
+
+    if not tags:
+        return payload
+
+    insert_at = parser.insertion_offset()
+    prefix = "" if insert_at == 0 or text[insert_at - 1] == "\n" else "\n"
+    suffix = "" if insert_at < len(text) and text[insert_at] == "\n" else "\n"
+    injected = f"{prefix}{'\n'.join(tags)}{suffix}"
+    updated = (bom + text[:insert_at] + injected + text[insert_at:]).encode("utf-8")
+    if len(updated) > MAX_UPLOAD_BYTES:
+        raise PublishError(f"HTML input exceeds Wrangler's {MAX_UPLOAD_BYTES} byte upload limit")
+    return updated
 
 
 def ensure_key_absent(url: str) -> None:
@@ -204,6 +483,7 @@ def main(argv: list[str] | None = None, *, base_url: str = BASE_URL, verify_retr
         payload = read_source(args.source)
         key = choose_key(args.source, args.slug, args.key)
         url = f"{base_url.rstrip('/')}/{key}"
+        payload = ensure_preview_metadata(payload, url=url, base_url=base_url, key=key)
         if args.key is not None and not args.overwrite:
             ensure_key_absent(url)
         upload_to_r2(key, payload)
