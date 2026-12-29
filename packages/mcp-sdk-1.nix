@@ -69,7 +69,11 @@ python3.pkgs.buildPythonPackage (finalAttrs: {
     ]
     ++ lib.flatten (builtins.attrValues finalAttrs.passthru.optional-dependencies);
 
-  pytestFlags = [ "-Wignore::pytest.PytestRemovedIn10Warning" ];
+  pytestFlags = [
+    "-Wignore::pytest.PytestRemovedIn10Warning"
+    "-o"
+    "asyncio_default_fixture_loop_scope=fixture-scope"
+  ];
 
   # The nixpkgs SDK 1.29 recipe's exclusions, plus one flaky HTTP test.
   disabledTests = [
