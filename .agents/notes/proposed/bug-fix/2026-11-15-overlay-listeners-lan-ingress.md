@@ -16,6 +16,9 @@ certificate. T3 still requires its own credentials, so this exposes the unauthen
 metadata, pairing) rather than the API. Ceres has served T3 this way for some time; Vesta started to when its server
 moved from loopback behind nginx to its Nebula address.
 
+The same holds for the other listeners on Ceres's overlay address: llama.cpp (8081) and, since 2026-12-30, the
+visitor-state store file (`visitor-state-store`, port 8788, no authentication; `modules/home/work/crazyegg.nix`).
+
 ## Proposal
 
 Drop inbound packets addressed to the Nebula CIDRs (`sgiath.nebula.cidr4`/`cidr6`) unless they arrive on the Nebula

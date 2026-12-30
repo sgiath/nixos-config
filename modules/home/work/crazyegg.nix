@@ -2,6 +2,7 @@
   config,
   lib,
   pkgs,
+  osConfig,
   ...
 }:
 let
@@ -21,6 +22,14 @@ let
       pkgs.util-linux
     ];
     text = builtins.readFile ./warm-core.sh;
+  };
+
+  # One JSON file of per-site forecast offsets under hashed keys, which the
+  # internal visitor-state browser extension fetches at most once a day.
+  visitorStateStore = {
+    root = "${homeRepo}/evidence/visitor-state-demo/known-site-store";
+    host = osConfig.sgiath.nebula.peers.${osConfig.networking.hostName}.ip4;
+    port = 8788;
   };
 in
 {
@@ -129,5 +138,43 @@ in
       };
       Install.WantedBy = [ "timers.target" ];
     };
+
+    # http://<host>.nebula.internal:8788/store.json. The server binds the Nebula
+    # address, never a wildcard. With the host firewall off, a LAN machine that
+    # routes that address through this host still reaches it
+    # (.agents/notes/proposed/bug-fix/2026-11-15-overlay-listeners-lan-ingress.md).
+    # The extension holds no host permission and reads the file cross-origin,
+    # hence the CORS header.
+    systemd.user.services.visitor-state-store =
+      lib.mkIf config.sgiath.work.crazyegg.visitorStateStore.enable
+        {
+          Unit = {
+            Description = "Known-site store of the visitor-state demo on Nebula";
+            ConditionPathExists = "${visitorStateStore.root}/store.json";
+          };
+          Service = {
+            ExecStart = "${lib.getExe pkgs.static-web-server} ${
+              lib.escapeShellArgs [
+                "--host"
+                visitorStateStore.host
+                "--port"
+                (toString visitorStateStore.port)
+                "--root"
+                visitorStateStore.root
+                "--cors-allow-origins"
+                "*"
+                "--log-level"
+                "warn"
+              ]
+            }";
+            # static-web-server reads ./sws.toml; the default directory is $HOME.
+            WorkingDirectory = "${pkgs.emptyDirectory}";
+            # A user unit cannot order after nebula, so the listen on the overlay
+            # address fails until the interface is up.
+            Restart = "always";
+            RestartSec = 5;
+          };
+          Install.WantedBy = [ "default.target" ];
+        };
   };
 }

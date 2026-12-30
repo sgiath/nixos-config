@@ -40,6 +40,7 @@
     enable = true;
     warp.enable = true;
     warmCore.enable = true;
+    visitorStateStore.enable = true;
   };
 
   sgiath.desktop = {
