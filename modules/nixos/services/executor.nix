@@ -5,7 +5,7 @@ let
   # Upstream ships only a Docker image (Bun workspace monorepo, no Nix packaging).
   # Pinned rather than `latest` so every deploy is recorded and a bump restarts
   # the container; scripts/update-executor.sh (run by update-inputs.sh) bumps it.
-  version = "1.6.13";
+  version = "1.6.14";
   # The distroless image runs as this fixed uid; it must own the data volume.
   uid = 65532;
   port = 4788;
