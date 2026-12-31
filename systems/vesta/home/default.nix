@@ -1,6 +1,7 @@
 {
   imports = [
     ./crazyegg.nix
+    ./stream-watch.nix
     ./tracking-watch.nix
   ];
 

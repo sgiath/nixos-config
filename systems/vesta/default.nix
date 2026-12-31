@@ -48,6 +48,14 @@ in
     restartUnits = [ "agent-router.service" ];
   };
 
+  # Datadog access token of sgiath, scope timeseries_query, expires 2027-12-31.
+  sops.secrets.crazyegg-datadog-metrics = {
+    sopsFile = ../../secrets/vesta-datadog.yaml;
+    key = "metrics_token";
+    owner = "sgiath";
+    mode = "0400";
+  };
+
   sops.secrets.nebula-sshd-host-key = {
     sopsFile = ../../secrets/vesta.yaml;
     key = "nebula_sshd_host_key";

@@ -11,7 +11,7 @@ creation_rules:
           - *sgiath
         age:
           - *ceres
-  - path_regex: secrets/vesta\.yaml$
+  - path_regex: secrets/vesta(-[a-z]+)?\.yaml$
     key_groups:
       - pgp:
           - *sgiath
