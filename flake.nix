@@ -73,7 +73,7 @@
     };
 
     worktrunk = {
-      url = "github:max-sixty/worktrunk/v0.85.1";
+      url = "github:max-sixty/worktrunk/v0.86.0";
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
