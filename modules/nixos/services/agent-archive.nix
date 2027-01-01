@@ -213,7 +213,7 @@ in
           set -euo pipefail
           cd ${backupDir}
           backup() {
-            table=$1 order=$2
+            table=$1
             ${client} --format TSV --query "
               SELECT _partition_id, count(), max(ingested_at)
               FROM archive.$table GROUP BY _partition_id ORDER BY _partition_id
@@ -224,15 +224,16 @@ in
               fi
               ${client} --query "
                 SELECT * FROM archive.$table WHERE _partition_id = '$part'
-                ORDER BY $order FORMAT Parquet
+                SETTINGS max_threads = 2, output_format_parquet_row_group_size_bytes = 67108864
+                FORMAT Parquet
               " > "$table-$part.parquet.tmp"
               mv "$table-$part.parquet.tmp" "$table-$part.parquet"
               echo "$stamp" > "$table-$part.stamp"
               echo "$table-$part.parquet: $rows rows"
             done
           }
-          backup raw 'tool, host, source, key'
-          backup cliproxy 'host, event_id'
+          backup raw
+          backup cliproxy
         '';
       };
       systemd.timers.agent-archive-backup = {
