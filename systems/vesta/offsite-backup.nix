@@ -22,6 +22,7 @@
 let
   hygiea = config.sgiath.nebula.peers.hygiea;
   staging = "/var/backup/offsite";
+  worktrees = "/run/restic-backups-offsite/worktrees";
   matrixState = "/var/lib/private/continuwuity";
   paths = [
     "/data"
@@ -53,6 +54,7 @@ let
     "/home/sgiath/.npm"
     "/home/sgiath/.t3/runtime"
     "/home/sgiath/.t3/tools"
+    "/home/sgiath/.t3/worktrees"
     "/home/sgiath/develop/crazyegg/ce-local-infra/tmp"
     "/root/.npm"
     "/var/lib/containers"
@@ -66,11 +68,18 @@ let
     matrixState
   ];
 
+  scanConfig = pkgs.writeText "offsite-scan.json" (
+    builtins.toJSON {
+      inherit skipNames skipPaths worktrees;
+      roots = lib.remove staging paths;
+    }
+  );
+
   prepare = pkgs.writeShellApplication {
     name = "offsite-backup-prepare";
     runtimeInputs = [
       pkgs.coreutils
-      pkgs.findutils
+      pkgs.python3
       pkgs.sqlite
       pkgs.systemd
     ];
@@ -82,13 +91,7 @@ let
 
       # Online backups are consistent snapshots even while the owner writes;
       # -readonly never creates -wal/-shm files the service could not open.
-      find ${lib.escapeShellArgs (lib.remove staging paths)} -xdev \
-        \( -type d \( ${
-          lib.concatMapStringsSep " -o " (name: "-name ${lib.escapeShellArg name}") skipNames
-        } -o ${
-          lib.concatMapStringsSep " -o " (path: "-path ${lib.escapeShellArg path}") skipPaths
-        } \) -prune \) -o \
-        -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*.sqlite3' \) -size +0 -print0 |
+      python3 ${./offsite-scan.py} ${scanConfig} |
         while IFS= read -r -d "" db; do
           header="$(head -c 15 "$db" | tr -d '\0')"
           if [[ "$header" != "SQLite format 3" ]]; then
@@ -120,9 +123,16 @@ in
     passwordFile = config.sops.secrets.restic_offsite_password.path;
     initialize = true;
     inherit paths;
-    exclude = skipPaths ++ map (name: "**/${name}") skipNames ++ [ "/var/backup/agent-archive/*.tmp" ];
+    exclude =
+      skipPaths
+      ++ map (name: "**/${name}") skipNames
+      ++ [
+        "/home/sgiath/.config/nak/**/*.mdb"
+        "/var/backup/agent-archive/*.tmp"
+      ];
     extraBackupArgs = [
       "--exclude-caches"
+      "--exclude-file=${worktrees}"
       "--exclude-file=${staging}/live-databases"
       "--compression=max"
     ];
