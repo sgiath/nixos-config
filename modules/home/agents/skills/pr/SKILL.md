@@ -13,6 +13,9 @@ Consume skill://verified-work's gate results and blocker rules without restartin
 
 - Read repository steering, project-local PR skills, and the default PR template for every repository in a companion PR set. The template controls headings, checklists, and risk fields; without one, use **Summary**, **Evidence**, **Merge Danger**, and **Links**.
 - Resolve repository, authenticated user, verified remote, head branch, and intended base (never assume `origin` or `main`/`master`).
+- Before an authorized push, map changed files to the repository’s CI jobs and run their applicable static checks
+  on the final revision, including formatting, lint and version checks against the intended base. Recheck after
+  fixes. Reuse passing results for the same inputs. Surface any unavailable required check before pushing.
 - **Creation:** inspect commits and diff; check for an existing open PR on the exact head branch and reuse it (distinguish empty results from API errors; never silently revive a closed/merged PR). If committing/pushing is already authorized by the caller, finish commits via skill://conventional-commit and push explicitly with upstream tracking; otherwise ask before an unapproved commit or push.
 - **Update:** read current description, diff, and head; update only requested metadata while preserving unrelated sections and draft status.
 

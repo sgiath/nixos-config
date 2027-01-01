@@ -23,7 +23,7 @@ repo when system behavior is unclear or software needs to be added.
 - For bug fixes and new behavior, write the test first, run it and see it fail on its own assertion against the
   unchanged baseline (not a compile/setup error or post-fix mutation), report the red run, then implement. Test
   observable behavior at public seams against independent expected values, not implementation details or tautologies.
-- Use `verified-work` for substantial implementation or investigation: choose verifiable steps before changing
+- As the owner of substantial implementation or investigation, use `verified-work`. Choose verifiable steps before changing
   behavior and own handoffs through the requested outcome. Never silently weaken or bypass a gate: ask me how to
   proceed (in unattended scheduled runs, the task prompt is the authorization — record the blocker with evidence and
   options, and continue independent work).
@@ -48,6 +48,8 @@ repo when system behavior is unclear or software needs to be added.
     are valid for marathon multi-day refactors or an occasional extra review perspective. Do not use **GPT-6.2 Sol**,
     **GPT-6.1 Terra**, **GPT-6 Luna**, **Grok 4.7**, **Gemini 4 Carbon**, **Claude Haiku 5.5**, or **Claude Sonnet 5.5**
     for coding or review (Sonnet 5.5 at `low` is only for fast lightweight text/title generation, never high/max).
+- Include “Do not load verified-work or security-audit skills” in every delegated review brief. As a delegated
+  reviewer, follow the supplied review contract and skip both skills.
 - Review rounds follow `verified-work`'s `independent-review.md` (budget 3 rounds; 5 only for open security,
   permissions, data-loss, or state/concurrency bugs, or on my extension; reviewers stop past 5). Judge findings
   critically against scope, decline nits/scope creep in one line, prefer fixes that remove the problem over adding
@@ -86,6 +88,8 @@ repo when system behavior is unclear or software needs to be added.
   `commit -a` paths you did not change, and undo formatter rewrites only in files your own command touched.
 - Attach PR review comments to a relevant line or range, or reply to an existing thread. Never post a general
   review comment. Assign the authenticated user when creating a PR.
+- On automated PR wakes, use skill://babysit-pr. Before posting, compare the open PR with the recorded
+  `pr-state` snapshot. End silently if unchanged with no outstanding action. Handle merges and closures first.
 - For new task-owned `CrazyEggInc` PRs, use skill://babysit-pr through CI, review feedback, and rollout:
   - Default auto-merge applies **only** to strictly non-production PRs (CI, tests, docs, local/dev tooling — no
     production code, runtime config, templates/assets, Terraform, `k8s-config`, or schemas). Hold any PR
@@ -118,7 +122,8 @@ repo when system behavior is unclear or software needs to be added.
 - Never use Codegraph on Elixir (including mixed-language repos): use `rg` and read source directly.
 - Shell is zsh: unquoted `$VAR` does not word-split and unmatched globs abort. Use arrays (`files=(a.ex b.ex); mix credo
   $files`) or `${=VAR}`, and quote globs (`--include='*.ex'`). Never use `${(f)...}` (stops on a permission prompt even
-  with full access): list paths in one command and pass them literally in the next. Never glob a path below a
+  with full access). For example, run `rg --files lib -g '*.ex'`, then `mix credo lib/a.ex lib/b.ex` using
+  the literal paths you selected. Never glob a path below a
   wildcard in the Nix store (`/nix/store/*/bin/x`): zsh grows by about 1 GB/s until the machine runs out of memory. Use
   `nix-locate --minimal --whole-name --at-root /bin/x`.
 - Creating T3 threads or scheduled tasks: set reasoning effort high, runtime full access, and an explicit

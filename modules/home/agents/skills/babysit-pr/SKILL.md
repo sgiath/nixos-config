@@ -1,6 +1,6 @@
 ---
 name: babysit-pr
-description: "Watch a GitHub PR through CI and review jobs, fix failures, address review comments, handle eligible auto-merge, and run authorized CrazyEgg post-merge Terraform applies; create the branch PR if missing. Also invoked by own-change."
+description: "Use on every automated PR wake, including repeated approvals and bot updates. Watch a GitHub PR through CI and review jobs, fix failures, address review comments, handle eligible auto-merge, and run authorized CrazyEgg post-merge Terraform applies; create the branch PR if missing. Also invoked by own-change."
 ---
 
 # Babysit a GitHub PR
@@ -23,7 +23,7 @@ Wait ONLY through T3's `watch_pull_request`; never write polling loops, shell `s
 
 - Run [`scripts/pr-state <pr-url>`](scripts/pr-state) from this skill's directory first to stage the current state, then handle any existing actionable failures or comments.
 - Handle ready PRs before waiting. Record the snapshot with `scripts/pr-state <pr-url> --record`. When waiting for checks, review, auto-merge, or a post-merge CrazyEgg Terraform apply, call `watch_pull_request` with the full URL (use `until: "merged"` when eligible for auto-merge or when an authorized post-merge Terraform apply will run once sgiath merges; use `until: "checks"` otherwise) and yield. Keep an existing watch on normal wakes.
-- On a wake, handle merge or closure first. Never re-arm a finished PR. If merged, verify the merged head and merge commit on the fetched default branch, then execute any authorized post-merge Terraform apply before finishing (do not auto-deploy apps, services, or scripts); if closed unmerged, report closure and stop without applying. For an open PR, run `scripts/pr-state <pr-url>`. Handle changes, record the snapshot and yield if still waiting. On an unchanged wake with no outstanding action, end silently. If T3 lost the watch, check rate limits, re-arm once and report any failure.
+- On a wake, handle merge or closure first. Never re-arm a finished PR. If merged, verify the merged head and merge commit on the fetched default branch, then execute any authorized post-merge Terraform apply before finishing (do not auto-deploy apps, services, or scripts); if closed unmerged, report closure and stop without applying. For an open PR, run `scripts/pr-state <pr-url>` before any progress message or repeat review. Handle changes, record the snapshot and yield if still waiting. On an unchanged wake with no outstanding action, end silently. If T3 lost the watch, check rate limits, re-arm once and report any failure.
 - Subagents leave auto-merge, watching, and post-merge Terraform applies to the owning thread: return PR URL, head SHA, remaining findings, and verification to the parent to link and watch.
 - Before handing back an external blocker, or a ready PR that does not need an authorized post-merge Terraform apply (including app, service, and script PRs), call `unwatch_pull_request` on every watched PR (leave PR links intact). For a merge-ready `CrazyEggInc` PR waiting for sgiath to merge before an authorized post-merge Terraform apply, keep `watch_pull_request(..., until: "merged")` active, record `scripts/pr-state <pr-url> --record`, hand back the PR as merge-ready (noting that the thread will apply Terraform automatically once merged), and yield. Do not unwatch merely because CI is pending.
 
