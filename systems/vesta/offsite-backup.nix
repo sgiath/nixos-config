@@ -93,13 +93,20 @@ let
       # -readonly never creates -wal/-shm files the service could not open.
       python3 ${./offsite-scan.py} ${scanConfig} |
         while IFS= read -r -d "" db; do
-          header="$(head -c 15 "$db" | tr -d '\0')"
+          if ! header="$(head -c 15 "$db" | tr -d '\0')"; then
+            [[ ! -e "$db" ]] || exit 1
+            continue
+          fi
           if [[ "$header" != "SQLite format 3" ]]; then
             continue
           fi
           copy="${staging}/sqlite$db"
           mkdir -p "$(dirname "$copy")"
-          sqlite3 -readonly "$db" ".backup \"$copy\""
+          if ! sqlite3 -readonly "$db" ".backup \"$copy\""; then
+            [[ ! -e "$db" ]] || exit 1
+            rm -f -- "$copy"
+            continue
+          fi
           printf '%s\n' "$db" "$db-wal" "$db-shm" "$db-journal" >>${staging}/live-databases
         done
 
