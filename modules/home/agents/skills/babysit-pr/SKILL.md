@@ -80,4 +80,12 @@ Once a task's `CrazyEggInc` PR that touches **Terraform** merges (whether merged
    - **Database migrations:** any `db-schemas` migration or pending Core migration.
    - **Explicit hold or failed verification:** an explicit read-only/no-apply instruction, failed staging check, or failed/ambiguous apply.
 
-For manual handoff without a pending post-merge Terraform watch, unwatch monitored PRs and report links, verified heads, CI, review dispositions, and blockers. When waiting for sgiath's merge to run an authorized post-merge Terraform apply, keep the `until: "merged"` watch active and report the PR as merge-ready plus the planned Terraform workspaces. Leave worktrees intact.
+### Shortcut, Honeybadger, and Slack updates
+
+For authorized CrazyEgg work tied to a Shortcut story or Honeybadger fault (skip read-only, triage, or explicit no-update holds), keep them updated via Executor (`~/develop/crazyegg/home/wiki/processes/ticket-and-slack-updates.md`):
+
+- **Merged awaiting manual deploy:** move the Shortcut story to `Ready for Deploy` (assigning sgiath with `owner_ids_add: ["me"]` without removing teammates) and leave any linked Honeybadger fault open until deployed and verified.
+- **Live and verified (merged non-deployed/CI/docs or applied Terraform PRs):** move the Shortcut story to `Verified in Production` (never closing a shared or multi-PR story early), post a concise skill://write-as-sgiath comment with the PR and apply/verification links, and resolve any linked Honeybadger fault after confirming zero post-deploy occurrences.
+- **Linked Slack threads:** never post to Slack unasked — include a concise suggested skill://write-as-sgiath reply in chat instead.
+
+For manual handoff without a pending post-merge Terraform watch, unwatch monitored PRs and report links, verified heads, CI, review dispositions, ticket/Honeybadger updates, any suggested Slack reply, and blockers. When waiting for sgiath's merge to run an authorized post-merge Terraform apply, keep the `until: "merged"` watch active and report the PR as merge-ready plus the planned Terraform workspaces. Leave worktrees intact.

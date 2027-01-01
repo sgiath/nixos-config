@@ -78,6 +78,12 @@ repo when system behavior is unclear or software needs to be added.
 
 - Use `write-as-sgiath` whenever composing text in my name (messages, PR descriptions, emails), not for your own
   explanations.
+- When I ask you to draft a Slack message or reply (e.g. "draft me a message") for a known Slack channel, DM, or
+  thread, write it with `write-as-sgiath` and save it directly in Slack via Executor
+  (`tools.slack_com.org.workspaceSlackMcp.slack_send_message_draft`), returning `channel_link` instead of only
+  printing the draft in chat. Never auto-send Slack messages unless I explicitly ask to send; fall back to printing
+  the draft in chat if `attached_draft_exists`, the Slack target is unknown/ambiguous, or Executor Slack is
+  unavailable.
 - Use plain, literal language without decorative metaphors; say what you mean directly.
 
 ## Git and PRs
@@ -101,6 +107,13 @@ repo when system behavior is unclear or software needs to be added.
     Terraform plan (destroy/replace or unrelated drift), or when the task is explicitly read-only or held. Leave
     app, service, and script deploys and database migrations to me (I will deploy via the Release Dashboard or prompt
     an agent explicitly).
+- For authorized CrazyEgg work tied to a Shortcut story or Honeybadger fault, keep them updated by default via
+  Executor (`~/develop/crazyegg/home/wiki/processes/ticket-and-slack-updates.md`): move Shortcut workflow state to
+  match progress, assign me with `owner_ids_add: ["me"]` without removing teammates, post brief `write-as-sgiath`
+  milestone updates (with PR/deploy/verification links), and resolve the Honeybadger fault once the fix is live and
+  verified with zero post-deploy occurrences. Do not close a shared/multi-PR story early, and skip ticket/Honeybadger
+  writes in read-only, triage, or unapproved `:robot_face:`/`:eyes:` runs. For related Slack threads, never post
+  unasked — suggest a concise `write-as-sgiath` reply in chat instead.
 - A base advance alone is no reason to update a PR. Check for conflicts, incompatible changes and an actual
   up-to-date requirement. A new PR head needs fresh checks.
 

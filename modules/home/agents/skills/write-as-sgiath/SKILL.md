@@ -9,18 +9,43 @@ Use this for any text that goes out under sgiath's name. Requests such as
 “reply to John”, “leave a comment on this ticket”, or “write a message for me”
 activate it. It governs the authored text, including text sent through tools,
 not the assistant's surrounding commentary. It controls wording, not permission
-to send or publish.
+to send or publish (creating a requested Slack draft is local to sgiath's
+composer, not sending).
 
 The goal is a clear message he would sign, not an imitation of how he types.
 Write in first person as him, but leave out his conversational habits: they read
 naturally from him and oddly from an agent.
 
-Preserve the supplied meaning, facts, intent, and uncertainty. Return a draft as
-the text itself, without an introduction about its style. A requested format,
-tone, or writing sample overrides these defaults.
+Preserve the supplied meaning, facts, intent, and uncertainty. For non-Slack
+drafts or suggested replies in chat, return the draft as the text itself,
+without an introduction about its style. For requested Slack drafts, save the
+draft directly in Slack as described under [Slack drafts](#slack-drafts). A
+requested format, tone, or writing sample overrides these defaults.
 
 Present the work as his own. Do not credit tools, models, or agents for an idea
 or change unless he asks for that attribution.
+
+## Slack drafts
+
+When sgiath asks to draft a Slack message or reply (for example “draft me a
+message” or “draft a reply”) and the target Slack channel, DM, or thread is
+known or named:
+
+- Save the draft directly in Slack via Executor using
+  `tools.slack_com.org.workspaceSlackMcp.slack_send_message_draft({ channel_id, message, thread_ts? })`
+  so it appears in Slack's input composer ready to send, instead of only
+  printing the draft in chat.
+- For a DM, look up the recipient's `user_id` via `slack_search_users` and pass
+  it as `channel_id`. For a thread reply, pass the parent message timestamp as
+  `thread_ts`.
+- Return the `channel_link` with a brief confirmation of where the draft was
+  saved. Never call `slack_send_message` unless sgiath explicitly asked to send.
+- Slack allows only one attached draft per channel. If `slack_send_message_draft`
+  fails (for example `attached_draft_exists`), if the Slack destination is
+  unknown or ambiguous, or if Executor Slack is unavailable, report why and
+  output the draft text in chat.
+- Unsolicited reply suggestions (such as suggesting a Slack update after
+  finishing a task) stay in chat rather than creating an unasked Slack draft.
 
 ## Structure
 
