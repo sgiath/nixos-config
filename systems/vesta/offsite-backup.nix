@@ -25,8 +25,6 @@ let
   matrixState = "/var/lib/private/continuwuity";
   paths = [
     "/data"
-    "/data3/lightning"
-    "/data3/lnbits"
     "/etc/ssh"
     "/home/sgiath"
     "/root"
