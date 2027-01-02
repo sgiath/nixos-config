@@ -134,7 +134,6 @@ Runtime checks in records are required future checks unless the record's
 | [`nix-du-tests`](#nix-du-tests) | compatibility | required | ceres, pallas, vesta, juno1 |
 | [`proton-vpn-metadata`](#proton-vpn-metadata) | compatibility | required | desktop |
 | [`oci-cli-dateutil`](#oci-cli-dateutil) | compatibility | required | vesta |
-| [`hermes-python`](#hermes-python) | compatibility | required | ceres, pallas, vesta, juno1 |
 | [`modal-setuptools`](#modal-setuptools) | compatibility | required | ceres, pallas, vesta, juno1 |
 | [`llama-vulkan-shaderc`](#llama-vulkan-shaderc) | compatibility | required | ceres |
 | [`nostr-sqlx`](#nostr-sqlx) | compatibility | required | vesta |
@@ -193,12 +192,6 @@ Runtime checks in records are required future checks unless the record's
 - **Why** — [OCI CLI 3.99.1](https://github.com/oracle/oci-cli/blob/v3.99.1/setup.py) requires python-dateutil below 3. The runtime dependency check rejects 4.0.0 in `cdaea047`.
 - **Where** — `overlays/sgiath/default.nix` uses [python-dateutil 2.9.0.post0](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/pkgs/development/python-modules/python-dateutil/default.nix) for the CLI, its OCI SDK and Arrow. The Hygiea watchdog uses this CLI on Vesta.
 - **Remove when** — nixpkgs supplies a compatible dateutil. Build Vesta and check `oci --version` and `oci compute instance get --help` without credentials.
-
-#### `hermes-python`
-
-- **Why** — Hermes Agent [1.1.1](https://github.com/NousResearch/hermes-agent/blob/v1.1.1/pyproject.toml) and [1.1.2](https://github.com/NousResearch/hermes-agent/blob/v1.1.2/pyproject.toml) require httptools below 0.9 on Python 3.14 and newer. The runtime dependency check rejects 0.9.0 in nixpkgs `08188e72`. Both wheels declare version 1.0.6, and the nixpkgs metadata check looks for the derivation name `hermes-agent-unwrapped` instead of the distribution name `hermes-agent`.
-- **Where** — `overlays/sgiath/default.nix` supplies [httptools 0.8.0](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/pkgs/development/python-modules/httptools/default.nix) to the llm-agents Hermes package, matches its distribution name and release version, and passes that agent to Hermes Desktop. Vesta's separate gateway package is unaffected.
-- **Remove when** — the selected agent passes its dependency and metadata checks with nixpkgs httptools. Build the affected hosts and check `hermes --version` from the generated profile.
 
 #### `modal-setuptools`
 
@@ -649,6 +642,7 @@ happens; do not remove them because upstream changed. Group names are stable.
 
 | ID | Resolved | Evidence |
 | --- | --- | --- |
+| `hermes-python` | 2027-01-02 | [llm-agents 1323a5db](https://github.com/numtide/llm-agents.nix/blob/1323a5db46ca2e9a91c4dfe5a0d243dd91913f65/packages/hermes-agent/unwrapped.nix#L592-L709) sets the wheel name and version and relaxes the httptools bound. Hermes 1.1.2 passed dependency, metadata and import checks with nixpkgs httptools 0.9.0. Removed the local Python and Desktop overrides. |
 | `nginx-2026-11-security-release` | 2026-12-21 | [Root 23bf3288](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/pkgs/servers/http/nginx/stable.nix#L4) ships 1.30.9, above the [1.30.7 threshold](https://nginx.org/en/security_advisories.html). Vesta built without the guard. The unchanged service binary `5pnm0nq2…` matched the running master. Direct HTTPS requests to sinai.camp and Matrix's versions endpoint returned 301 and 200 over HTTP/2. |
 | `pihole-module-src-tag` | 2026-12-21 | [nixpkgs#588606](https://github.com/NixOS/nixpkgs/pull/588606) fixed the tag lookup. [Root 23bf3288](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/nixos/modules/services/networking/pihole-ftl.nix#L510) reads `src.tag`. Vesta and Hygiea built with plain `pkgs.pihole`. Both versions files matched the live files byte for byte with `CORE_VERSION=v6.6` and FTL active. |
 | `otelcol-contrib-swiss-go127` | 2026-12-21 | [0.166.0 at 23bf3288](https://github.com/NixOS/nixpkgs/blob/23bf3288d87fd6d46b0f2ef6e7050b770839f5d6/pkgs/tools/misc/opentelemetry-collector/releases.nix#L15-L24) uses Go 1.27.4 and [Swiss 33344443](https://github.com/cockroachdb/swiss/blob/333444432258d4c36b77454e016496ab67ee9ca2/runtime_go1.20.go#L25). Removing the 0.155.0 override preserved the x86_64 and Juno1 derivations (`dppipa9z…`, `dwd05p2h…`). The three x86_64 hosts and collector built. Both Ceres and Vesta agents and Vesta's collector ran the selected binary, and new Ceres logs and traces reached ClickHouse. Native Juno1 exception above. |

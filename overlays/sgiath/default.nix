@@ -225,27 +225,6 @@ in
   # one explicitly; see UPSTREAM-WORKAROUNDS.md#llm-agents-codex-aws-lc-openssl-shim.
   llm-agents =
     let
-      # Hermes 1.1.1 and 1.1.2 require httptools <0.9 and ship 1.0.6 wheel metadata.
-      # Remove when llm-agents passes both checks (UPSTREAM-WORKAROUNDS.md#hermes-python).
-      agent = prev.llm-agents.hermes-agent;
-      needsHermesPython = lib.elem agent.version [
-        "1.1.1"
-        "1.1.2"
-      ];
-      inherit (agent.unwrapped) python;
-      hermesPython = python // {
-        pkgs = python.pkgs // {
-          httptools = python.pkgs.httptools.overridePythonAttrs (
-            attrs: _: {
-              version = "0.8.0";
-              src = final.fetchPypi {
-                inherit (attrs) pname version;
-                hash = "sha256-ayoy8Y2X4W6Qgn16gZ/6jb2MwkX8Th+p0QlbVO9L2Zk=";
-              };
-            }
-          );
-        };
-      };
       awsLc = lib.findFirst (input: lib.getName input == "aws-lc") null prev.llm-agents.codex.buildInputs;
       needsShim =
         awsLc != null
@@ -256,28 +235,6 @@ in
     in
     prev.llm-agents
     // {
-      hermes-agent =
-        if needsHermesPython then
-          agent.override {
-            hermes-agent-unwrapped =
-              (agent.unwrapped.override { python3 = hermesPython; }).overridePythonAttrs
-                (old: {
-                  pname = "hermes-agent";
-                  postPatch = old.postPatch + ''
-                    substituteInPlace pyproject.toml \
-                      --replace-fail 'version = "1.0.6"' 'version = "${old.version}"'
-                  '';
-                });
-          }
-        else
-          agent;
-      hermes-desktop =
-        if needsHermesPython then
-          prev.llm-agents.hermes-desktop.override {
-            inherit (final.llm-agents) hermes-agent;
-          }
-        else
-          prev.llm-agents.hermes-desktop;
       codex =
         if needsShim then
           prev.llm-agents.codex.override {
