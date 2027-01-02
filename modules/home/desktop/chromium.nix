@@ -64,6 +64,10 @@
         match.class = "chromium-browser";
         workspace = "2 silent";
       }
+      {
+        match.class = "google-chrome";
+        workspace = "3 silent";
+      }
     ];
   };
 }
